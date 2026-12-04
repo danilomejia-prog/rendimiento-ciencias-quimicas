@@ -1,0 +1,22 @@
+# Datos de estudiantes: nunca al repositorio
+data/
+*.db
+*.pdf
+*.csv
+*.xlsx
+*.xls
+!web/plantilla.csv
+!web/tests/fixtures/*.csv
+tests_locales/
+parametros.json
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node / herramientas locales
+node_modules/
+
+# Claude
+.claude/settings.local.json

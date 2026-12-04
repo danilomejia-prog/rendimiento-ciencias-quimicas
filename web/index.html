@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rendimiento Ingeniería Ambiental</title>
+<meta name="description" content="Carga las notas del sistema académico, mira estadísticas de rendimiento y proyecta quién aprueba o pierde. Todo se procesa en tu navegador.">
+<meta name="color-scheme" content="dark">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500&family=Atkinson+Hyperlegible+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="app.css">
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#vista">Saltar al contenido</a>
+
+<header class="barra">
+  <div class="barra__fila">
+    <a class="marca" href="#/panorama" aria-label="Rendimiento Ingeniería Ambiental, ir al panorama">Rendimiento Ingeniería Ambiental</a>
+    <div class="barra__ctl">
+      <div class="campo-barra">
+        <label for="sel-periodo">Periodo</label>
+        <select id="sel-periodo" name="periodo" autocomplete="off"><option value="">Cargando</option></select>
+      </div>
+      <div class="campo-barra campo-barra--umbral">
+        <label for="umbral">Umbral</label>
+        <input id="umbral" name="umbral" class="medido" type="number" inputmode="decimal" min="0" max="100" step="1" value="60" autocomplete="off" aria-describedby="umbral-error">
+        <span class="campo-barra__error" id="umbral-error" hidden>De 0 a 100</span>
+      </div>
+    </div>
+  </div>
+  <nav class="tabs" aria-label="Secciones">
+    <a data-ruta="cargar" href="#/cargar">Cargar</a>
+    <a data-ruta="panorama" href="#/panorama">Panorama</a>
+    <a data-ruta="cursos" href="#/cursos">Cursos</a>
+    <a data-ruta="peligro" href="#/peligro">En peligro</a>
+    <a data-ruta="estudiante" href="#/estudiante">Estudiante</a>
+    <a data-ruta="modelo" href="#/modelo">Modelo</a>
+  </nav>
+</header>
+
+<p class="aviso-almacen" id="aviso-almacen" role="alert" hidden></p>
+
+<main id="vista" class="container" tabindex="-1">
+  <noscript><p class="aviso-js">Esta herramienta necesita JavaScript para leer los archivos y calcular las proyecciones. Se ejecuta por completo en tu navegador.</p></noscript>
+</main>
+
+<footer class="pie container">
+  <p>Las notas y cédulas se procesan y se guardan solo en este navegador. Nada se envía a ningún servidor.</p>
+</footer>
+
+<dialog id="dlg-confirmar" class="dialogo" aria-labelledby="dlg-titulo" aria-describedby="dlg-texto">
+  <form method="dialog">
+    <h2 id="dlg-titulo">Confirmar</h2>
+    <p id="dlg-texto"></p>
+    <div class="acciones">
+      <button class="btn" type="submit" value="cancelar" autofocus>Cancelar</button>
+      <button class="btn btn--peligro" type="submit" value="ok" id="dlg-ok">Confirmar</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>

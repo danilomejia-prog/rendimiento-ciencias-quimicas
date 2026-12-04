@@ -1,0 +1,28 @@
+[
+ {
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "console",
+  "axes": "dark/grotesk-sans/chromatic-amber",
+  "hero": "none",
+  "nav": "top bar with six route tabs",
+  "footer": "privacy line",
+  "imagery": "none",
+  "photos": [],
+  "entry": "web/index.html",
+  "fingerprint": "console-app-riesgo",
+  "sections": [
+   "Cargar",
+   "Panorama",
+   "Cursos",
+   "En peligro",
+   "Estudiante",
+   "Modelo"
+  ],
+  "signature": "lectura de riesgo por estudiante",
+  "waived": [],
+  "prompt": "Panel utilitario de notas y riesgo academico, Ingenieria Ambiental",
+  "date": "2026-12-04",
+  "mode": "build"
+ }
+]

@@ -1,0 +1,6 @@
+streamlit>=1.53
+pandas>=2.3
+plotly>=6.5
+pdfplumber
+openpyxl
+pytest
