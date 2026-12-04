@@ -60,6 +60,10 @@ small, .sub { font-size: var(--text-xs); }
 .pie { padding-block: var(--space-xl); color: var(--color-muted); font-size: var(--text-sm); border-top: var(--rule-hair) solid var(--color-rule); margin-top: var(--space-2xl); }
 
 @media (min-width: 60rem) { .barra { position: sticky; top: 0; z-index: var(--z-sticky-nav); } }
+/* Medium widths: the six tabs need a row of their own rather than a hidden scroll strip. */
+@media (max-width: 84rem) {
+  .barra { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "marca ctl" "tabs tabs"; }
+}
 @media (max-width: 60rem) {
   .barra { grid-template-columns: minmax(0, 1fr); grid-template-areas: "marca" "ctl" "tabs"; row-gap: 0; padding-bottom: var(--space-2xs); }
   .barra__ctl { padding-bottom: var(--space-xs); }
