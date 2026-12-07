@@ -1,0 +1,198 @@
+// Proyección de oferta de cupos para el próximo ciclo.
+//
+// Para cada materia X de la carrera, la demanda del próximo ciclo es:
+//   repitentes  = estudiantes matriculados hoy en X que se espera que la pierdan
+//                 (Bernoulli con prob. 1 - P(aprobar X)), por la tasa de reinscripción;
+//   promovidos  = estudiantes matriculados hoy en algún prerrequisito de X y no en X,
+//                 con prob. de aprobar TODOS los prerrequisitos que cursan ahora
+//                 (producto de sus P(aprobar)), por la tasa de continuidad;
+//   nuevos      = cupos que el usuario fija a mano (p.ej. admisión a primer nivel).
+// La suma de Bernoulli independientes es una Poisson-binomial: de ahí la demanda
+// esperada y su intervalo del 90 %. Los paralelos salen de dividir la demanda
+// (el extremo alto del intervalo, para no quedarse corto) para la capacidad.
+//
+// Supuestos explícitos (se muestran en la interfaz):
+// - Todas las materias se ofertan cada ciclo (lo que se observa en los datos).
+// - Quien cursa un prerrequisito ya aprobó los demás prerrequisitos que no cursa ahora.
+// - Los grupos "S" son prácticas de los mismos estudiantes del grupo teórico "G":
+//   no suman demanda, solo indican cuántos paralelos de práctica tiene la materia.
+// - Sin prerrequisitos definidos, una materia solo recibe repitentes y nuevos:
+//   la demanda queda subestimada y se marca.
+
+import { poissonBinomial } from "./proyeccion.js";
+
+const esNum = (v) => typeof v === "number" && Number.isFinite(v);
+const r1 = (x) => Math.round(x * 10) / 10;
+
+export function opcionesCuposPorDefecto() {
+  return {
+    tasa_repitentes: 1, // fracción de quienes pierden que se vuelve a matricular
+    tasa_promovidos: 1, // fracción de quienes aprueban el prerrequisito que sigue
+    nuevos: {}, // { curso_id: n }
+    capacidad: {}, // { curso_id: { teoria, practica } } por materia
+    capacidad_teoria: null, // null = la sección teórica más grande observada en la carrera
+    capacidad_practica: null, // null = la sección de práctica más grande observada
+    primer_nivel: [], // curso_id de primer nivel: reciben la admisión
+    admision: 0, // estudiantes nuevos que entran a primer nivel
+    nivel_confianza: 0.9,
+  };
+}
+
+function cuantil(dist, q) {
+  let acc = 0;
+  for (let i = 0; i < dist.length; i++) {
+    acc += dist[i];
+    if (acc >= q - 1e-12) return i;
+  }
+  return dist.length - 1;
+}
+
+const sinTildes = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().trim();
+const esPractica = (grupo) => /^S/i.test(String(grupo ?? ""));
+
+// Catálogo de materias de un periodo (todas las filas, calificables o no):
+// nombre, estudiantes únicos, tamaños de paralelos teóricos (G...) y de práctica (S...).
+export function catalogoMaterias(registros) {
+  const m = new Map();
+  for (const f of registros) {
+    const id = f.curso_id || sinTildes(f.curso);
+    if (!m.has(id)) m.set(id, { curso_id: id, curso: f.curso, calificable: false, estudiantes: new Set(), teoria: new Map(), practica: new Map() });
+    const c = m.get(id);
+    c.calificable ||= f.calificable !== false;
+    c.estudiantes.add(String(f.cedula));
+    const sec = esPractica(f.grupo) ? c.practica : c.teoria;
+    const k = `${f.nrc}|${f.grupo}`;
+    sec.set(k, (sec.get(k) ?? 0) + 1);
+  }
+  return m;
+}
+
+// Sugerencias de prerrequisito por nombre: "X I" -> "X II", "X II" -> "X III", "FASE I" -> "FASE II".
+// Solo entre materias conocidas; el usuario las confirma o corrige.
+export function sugerirMalla(materias) {
+  const lista = [...materias].map((c) => ({ id: c.curso_id, n: sinTildes(c.curso) }));
+  const porNombre = new Map(lista.map((c) => [c.n, c.id]));
+  const sig = { I: "II", II: "III", III: "IV", IV: "V" };
+  const out = [];
+  for (const c of lista) {
+    const mt = c.n.match(/^(.*\S)\s+(I|II|III|IV)$/);
+    if (!mt) continue;
+    const destino = porNombre.get(`${mt[1]} ${sig[mt[2]]}`);
+    if (destino) out.push({ de: c.id, a: destino, origen: "sugerido" });
+  }
+  return out;
+}
+
+// malla: [{ de: curso_id prerrequisito, a: curso_id siguiente }]
+// proy: filas proyectadas (proyectar) del periodo actual y la carrera.
+// registros: todas las filas del periodo y la carrera (incluye grupos S y no calificables).
+// materiasExtra: [{ curso_id, curso }] destinos de la malla que no se dictan este ciclo.
+export function proyectarCupos(proy, registros, malla = [], opciones = opcionesCuposPorDefecto(), materiasExtra = []) {
+  const op = { ...opcionesCuposPorDefecto(), ...opciones };
+  const cat = catalogoMaterias(registros);
+  for (const e of materiasExtra) {
+    if (!cat.has(e.curso_id)) cat.set(e.curso_id, { curso_id: e.curso_id, curso: e.curso, calificable: true, estudiantes: new Set(), teoria: new Map(), practica: new Map() });
+  }
+
+  // P(aprobar) por estudiante y materia (una fila calificable por par; si hay dos, la peor).
+  const conNota = proy.filter((f) => f.categoria !== "Sin notas" && esNum(f.prob_aprobar));
+  const probMedia = conNota.length ? conNota.reduce((s, f) => s + f.prob_aprobar, 0) / conNota.length : 0.7;
+  const prob = new Map(); // cedula -> Map(curso_id -> p)
+  for (const f of proy) {
+    const id = f.curso_id || sinTildes(f.curso);
+    const p = f.categoria === "Sin notas" || !esNum(f.prob_aprobar) ? probMedia : f.prob_aprobar;
+    const ced = String(f.cedula);
+    if (!prob.has(ced)) prob.set(ced, new Map());
+    const m = prob.get(ced);
+    m.set(id, m.has(id) ? Math.min(m.get(id), p) : p);
+  }
+
+  const prereqDe = new Map();
+  for (const { de, a } of malla) {
+    if (!de || !a || de === a) continue;
+    if (!prereqDe.has(a)) prereqDe.set(a, new Set());
+    prereqDe.get(a).add(de);
+  }
+
+  // Capacidad por defecto: la sección más grande que la carrera ya dicta (no la matrícula de cada materia).
+  const maxSeccion = (tipo) => Math.max(0, ...[...cat.values()].flatMap((c) => [...c[tipo].values()]));
+  const capTeoriaDef = Number(op.capacidad_teoria) || maxSeccion("teoria") || null;
+  const capPracticaDef = Number(op.capacidad_practica) || maxSeccion("practica") || null;
+  const primerNivel = new Set(op.primer_nivel ?? []);
+  const filas = [];
+  for (const c of cat.values()) {
+    if (!c.calificable) continue;
+    const id = c.curso_id;
+    const pre = [...(prereqDe.get(id) ?? [])];
+    const bern = []; // probabilidades individuales de matricularse en X el próximo ciclo
+    let rep = 0;
+    let pro = 0;
+
+    for (const [ced, m] of prob) {
+      if (m.has(id)) {
+        const q = (1 - m.get(id)) * op.tasa_repitentes;
+        if (q > 0) { bern.push(q); rep += q; }
+        continue; // quien cursa X hoy no entra como promovido
+      }
+      const cursa = pre.filter((k) => m.has(k));
+      if (!cursa.length) continue;
+      const q = cursa.reduce((s, k) => s * m.get(k), 1) * op.tasa_promovidos;
+      if (q > 0) { bern.push(q); pro += q; }
+    }
+
+    const nuevosManual = op.nuevos[id];
+    const nuevosBase = nuevosManual !== undefined && nuevosManual !== "" ? Number(nuevosManual) : primerNivel.has(id) ? Number(op.admision) : 0;
+    const nuevos = Math.max(0, Math.round(nuevosBase || 0));
+    const dist = poissonBinomial(bern);
+    const conf = op.nivel_confianza;
+    const lo = cuantil(dist, (1 - conf) / 2) + nuevos;
+    const hi = cuantil(dist, 1 - (1 - conf) / 2) + nuevos;
+    const esperada = rep + pro + nuevos;
+
+    const capT = Number(op.capacidad[id]?.teoria) || capTeoriaDef;
+    const tienePractica = c.practica.size > 0;
+    const capP = tienePractica ? Number(op.capacidad[id]?.practica) || capPracticaDef : null;
+    const paralelos = (n, cap) => (cap ? Math.max(n > 0 ? 1 : 0, Math.ceil(n / cap)) : null);
+
+    filas.push({
+      curso_id: id,
+      curso: c.curso,
+      matriculados_actuales: c.estudiantes.size,
+      prerrequisitos: pre.map((k) => ({ curso_id: k, curso: cat.get(k)?.curso ?? k })),
+      sin_prerrequisito: pre.length === 0 && !primerNivel.has(id),
+      primer_nivel: primerNivel.has(id),
+      repitentes_esperados: r1(rep),
+      promovidos_esperados: r1(pro),
+      nuevos,
+      demanda_esperada: r1(esperada),
+      demanda_min: lo,
+      demanda_max: hi,
+      variacion: r1(esperada - c.estudiantes.size),
+      capacidad_teoria: capT,
+      capacidad_practica: capP,
+      paralelos_teoria_actuales: c.teoria.size,
+      paralelos_practica_actuales: c.practica.size,
+      paralelos_teoria: paralelos(hi, capT),
+      paralelos_practica: tienePractica ? paralelos(hi, capP) : null,
+      distribucion: dist.map((v, i) => [i + nuevos, v]).filter(([, v]) => v > 1e-4),
+    });
+  }
+  return filas.sort((a, b) => b.demanda_esperada - a.demanda_esperada);
+}
+
+export function resumenCupos(filas) {
+  const s = (k) => r1(filas.reduce((a, f) => a + (f[k] ?? 0), 0));
+  return {
+    materias: filas.length,
+    sin_prerrequisito: filas.filter((f) => f.sin_prerrequisito).length,
+    demanda_esperada: s("demanda_esperada"),
+    repitentes_esperados: s("repitentes_esperados"),
+    promovidos_esperados: s("promovidos_esperados"),
+    nuevos: s("nuevos"),
+    matriculados_actuales: s("matriculados_actuales"),
+    paralelos_teoria: filas.reduce((a, f) => a + (f.paralelos_teoria ?? 0), 0),
+    paralelos_teoria_actuales: filas.reduce((a, f) => a + f.paralelos_teoria_actuales, 0),
+    paralelos_practica: filas.reduce((a, f) => a + (f.paralelos_practica ?? 0), 0),
+    paralelos_practica_actuales: filas.reduce((a, f) => a + f.paralelos_practica_actuales, 0),
+  };
+}

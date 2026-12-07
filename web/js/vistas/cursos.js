@@ -4,6 +4,8 @@ import { n, pct, prob } from "../formato.js";
 import { barraLectura, barrasAprobados, celdaInterciclo, chipCategoria, ejeLectura, leyendaLectura, montarGrafico } from "../graficos.js";
 import { bloqueSinNotas, bloqueVacio, cabecera, cifra, enlace, opciones, siguienteOrden, thOrden } from "./comunes.js";
 import { NOMBRE } from "../proyeccion.js";
+import { leerCupos } from "../almacen.js";
+import { calcularCupos, normalizarCfg } from "../cuposcfg.js";
 
 const CLAVES = {
   prob: (f) => f.prob_aprobar,
@@ -28,8 +30,13 @@ export function montar(raiz, ctx) {
   const conNotas = filasCurso.filter((f) => f.categoria !== "Sin notas");
   const comp = curso.componentes_registrados.map((c) => NOMBRE[c]).join(", ") || "ninguno";
 
+  const cfgCupos = normalizarCfg(leerCupos(ctx.estado.carrera));
+  const proximo = calcularCupos({ proy, registros: ctx.periodo().registros, registrosTodos: ctx.estado.periodos.flatMap((x) => x.registros), cfg: cfgCupos }).resumen;
+  const sinMalla = !cfgCupos.malla.length && !cfgCupos.admision;
+
   poner(raiz, html`
     ${cabecera("Cursos", "Cada fila es un estudiante: lo que lleva, hasta dónde puede llegar y qué tan probable es que apruebe.")}
+    <p class="ayuda">Próximo ciclo: <span class="medido">${n(proximo.demanda_esperada, 0)}</span> matrículas esperadas en total${sinMalla ? ", solo de repitentes hasta que definas la malla" : ""}. <a href="${enlace("cupos")}">Ver cupos</a></p>
     <div class="barra-filtros">
       <div class="campo campo--ancho">
         <label for="sel-curso">Curso</label>

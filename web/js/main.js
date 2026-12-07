@@ -10,6 +10,7 @@ import * as panorama from "./vistas/panorama.js";
 import * as cursos from "./vistas/cursos.js";
 import * as peligro from "./vistas/peligro.js";
 import * as estudiante from "./vistas/estudiante.js";
+import * as cupos from "./vistas/cupos.js";
 import * as modelo from "./vistas/modelo.js";
 
 const NOMBRE_APP = "Rendimiento académico, Ciencias Químicas";
@@ -19,6 +20,7 @@ const VISTAS = {
   cursos: { titulo: "Cursos", vista: cursos },
   peligro: { titulo: "En peligro", vista: peligro },
   estudiante: { titulo: "Estudiante", vista: estudiante },
+  cupos: { titulo: "Cupos", vista: cupos },
   modelo: { titulo: "Modelo", vista: modelo },
 };
 

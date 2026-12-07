@@ -2,11 +2,11 @@
 import { html, poner, $, $$, esc } from "../dom.js";
 import { descargar, fechaHora, n } from "../formato.js";
 import { bloqueVacio, cabecera } from "./comunes.js";
-import { CARRERAS, carreraDePrograma, nombreCarrera } from "../carreras.js";
+import { CARRERAS, carreraDePrograma, esSlug, nombreCarrera } from "../carreras.js";
 import { leerArchivo } from "../lectores/index.js";
 import { plantillaCsv } from "../lectores/csv.js";
 import { COMP, claveRegistro, deduplicar, resumenCursosLectura } from "../lectores/normalizar.js";
-import { borrarPeriodo, borrarTodo, crearRespaldo, fusionar, guardarPeriodo, leerRespaldo, modo } from "../almacen.js";
+import { borrarPeriodo, borrarTodo, crearRespaldo, fusionar, guardarCupos, guardarPeriodo, leerRespaldo, leerTodosCupos, modo } from "../almacen.js";
 import { COMPONENTES, parametrosPorDefecto } from "../proyeccion.js";
 
 // Estado que sobrevive a un cambio de pestaña.
@@ -345,7 +345,7 @@ export function montar(raiz, ctx) {
     else if (acc === "plantilla") descargar("plantilla-notas.csv", plantillaCsv());
     else if (acc === "exportar") {
       if (!ctx.estado.periodos.length) { msg("respaldo", "No hay periodos guardados que exportar.", true); return; }
-      descargar(`respaldo-notas-${new Date().toISOString().slice(0, 10)}.json`, crearRespaldo(ctx.estado.periodos, ctx.estado.par), "application/json");
+      descargar(`respaldo-notas-${new Date().toISOString().slice(0, 10)}.json`, crearRespaldo(ctx.estado.periodos, ctx.estado.par, leerTodosCupos(CARRERAS.map((c) => c.slug))), "application/json");
       msg("respaldo", "Respaldo descargado. Contiene datos personales: guárdalo en un lugar privado.");
     } else if (acc === "borrar") {
       const id = b.dataset.id;
@@ -401,12 +401,13 @@ export function montar(raiz, ctx) {
       const r = leerRespaldo(await file.text());
       const choque = r.periodos.filter((p) => ctx.estado.todos.some((x) => x.id === p.id)).length;
       const aviso = choque ? ` ${n(choque, 0)} de ellos se combinan con los que ya tienes con el mismo nombre: la misma cédula y curso se reemplaza.` : "";
-      if (!(await ctx.confirmar("Importar respaldo", `Se importarán ${n(r.periodos.length, 0)} periodos de todas las carreras.${aviso} Los parámetros del modelo también se reemplazan.`, "Importar"))) return;
+      if (!(await ctx.confirmar("Importar respaldo", `Se importarán ${n(r.periodos.length, 0)} periodos de todas las carreras.${aviso} Los parámetros del modelo y la configuración de Cupos también se reemplazan.`, "Importar"))) return;
       for (const p of r.periodos) {
         const previo = ctx.periodoCompleto(p.id);
         await guardarPeriodo(previo ? { ...p, registros: fusionar(previo.registros, p.registros) } : p);
       }
       if (r.parametros) ctx.guardarPar({ ...parametrosPorDefecto(), ...r.parametros });
+      for (const [slug, cfg] of Object.entries(r.cupos)) if (esSlug(slug)) guardarCupos(slug, cfg);
       await ctx.recargarPeriodos();
       pintarPeriodos();
       pintarManual();

@@ -87,13 +87,14 @@ export function fusionar(existentes, nuevos) {
 // Respaldo
 // ---------------------------------------------------------------------------
 
-export function crearRespaldo(periodos, parametros) {
+export function crearRespaldo(periodos, parametros, cupos = {}) {
   return JSON.stringify({
     formato: FORMATO,
     version: 1,
     exportado: new Date().toISOString(),
     periodos: periodos.map(({ id, tipo, guardado, registros }) => ({ id, tipo, guardado, registros })),
     parametros,
+    cupos,
   });
 }
 
@@ -105,7 +106,9 @@ export function leerRespaldo(texto) {
     if (!p || typeof p.id !== "string" || !Array.isArray(p.registros)) throw new Error("La copia de respaldo tiene un periodo mal formado.");
     return { id: p.id, tipo: p.tipo === "historico" ? "historico" : "actual", guardado: p.guardado ?? new Date().toISOString(), registros: asegurarCarrera(finalizar(p.registros)) };
   });
-  return { periodos, parametros: o.parametros && typeof o.parametros === "object" ? o.parametros : null };
+  // Los respaldos anteriores a la pestaña Cupos no traen este campo.
+  const cupos = o.cupos && typeof o.cupos === "object" && !Array.isArray(o.cupos) ? o.cupos : {};
+  return { periodos, parametros: o.parametros && typeof o.parametros === "object" ? o.parametros : null, cupos };
 }
 
 // ---------------------------------------------------------------------------
@@ -132,4 +135,28 @@ export function guardarPref(clave, valor) {
 
 export function borrarPref(clave) {
   try { localStorage.removeItem("rendimiento." + clave); } catch { /* sin almacenamiento */ }
+}
+
+// ---------------------------------------------------------------------------
+// Configuración de Cupos: una por carrera, en localStorage ("cupos.<carrera>").
+// ---------------------------------------------------------------------------
+
+const PREFIJO_CUPOS = "cupos.";
+
+export function leerCupos(carrera) {
+  return leerPref(PREFIJO_CUPOS + carrera, null);
+}
+
+export function guardarCupos(carrera, cfg) {
+  return guardarPref(PREFIJO_CUPOS + carrera, cfg);
+}
+
+// Toda la configuración de cupos guardada, por carrera, para el respaldo.
+export function leerTodosCupos(slugs) {
+  const out = {};
+  for (const s of slugs) {
+    const c = leerCupos(s);
+    if (c && typeof c === "object") out[s] = c;
+  }
+  return out;
 }

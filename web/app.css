@@ -1,5 +1,5 @@
 /* Hallmark · shape: app screen · genre: modern-minimal · theme: Console (deal 1/3, seed panel-utilitario-para-que-ed34·e073366f·2026-12-04·r1)
- * nav: career start screen first, then top bar with faculty logo, active career and a change-career link left, six route tabs, period and threshold controls right · signature: the risk reading per student, a 0 to 100 bar with the accumulated stretch solid, the projected range and mark in cool blue, and the threshold line running through the whole table · states: loading skeleton, empty, error, full, plus the eight control states · console: ucuenca (light colourway from the faculty logo: navy 152B52, maroon 7E1A24, grey 666)
+ * nav: career start screen first, then top bar with faculty logo, active career and a change-career link left, seven route tabs, period and threshold controls right · signature: the risk reading per student, a 0 to 100 bar with the accumulated stretch solid, the projected range and mark in cool blue, and the threshold line running through the whole table · states: loading skeleton, empty, error, full, plus the eight control states · console: ucuenca (light colourway from the faculty logo: navy 152B52, maroon 7E1A24, grey 666)
  * axes: light/grotesk-sans/chromatic-navy · posture: restrained · contrast: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 · weakest: V, the five-cell figure row is the common dashboard opening and the navy and white palette is conventional for a university; the faculty colours carry it, with the risk-reading table and the maroon rule under the bar as the memorable parts */
 @import url("./tokens.css");
@@ -39,7 +39,7 @@ small, .sub { font-size: var(--text-xs); }
 .skip { position: absolute; left: var(--space-md); top: calc(-1 * var(--space-3xl)); z-index: var(--z-toast); padding: var(--space-xs) var(--space-md); background: var(--color-ink); color: var(--color-paper); border-radius: var(--radius-pill); }
 .skip:focus-visible { top: var(--space-md); }
 
-.barra { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "marca tabs ctl"; align-items: center; column-gap: var(--space-lg); padding-inline: max(var(--gutter), calc((100% - var(--container)) / 2 + var(--gutter))); background: var(--color-paper-2); border-bottom: 2px solid var(--color-maroon); min-height: 56px; }
+.barra { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "marca ctl" "tabs tabs"; align-items: center; column-gap: var(--space-lg); padding-inline: max(var(--gutter), calc((100% - var(--container)) / 2 + var(--gutter))); background: var(--color-paper-2); border-bottom: 2px solid var(--color-maroon); min-height: 56px; }
 .barra__fila { display: contents; }
 .marca { grid-area: marca; display: flex; align-items: center; gap: var(--space-md); padding-block: var(--space-xs); min-width: 0; }
 .logo { display: block; height: auto; max-width: 100%; }
@@ -66,11 +66,9 @@ small, .sub { font-size: var(--text-xs); }
 .pie { padding-block: var(--space-xl); color: var(--color-muted); font-size: var(--text-sm); border-top: var(--rule-hair) solid var(--color-rule); margin-top: var(--space-2xl); }
 
 @media (min-width: 60rem) { .barra { position: sticky; top: 0; z-index: var(--z-sticky-nav); } }
-/* Medium widths: the six tabs need a row of their own rather than a hidden scroll strip. */
-@media (max-width: 84rem) {
-  .barra { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "marca ctl" "tabs tabs"; }
-}
+/* Seven tabs do not fit beside the logo and the controls at any width: they always get a row of their own. */
 @media (max-width: 60rem) {
+  .tabs { flex-wrap: wrap; overflow-x: visible; }
   .barra { grid-template-columns: minmax(0, 1fr); grid-template-areas: "marca" "ctl" "tabs"; row-gap: 0; padding-bottom: var(--space-2xs); }
   .barra__ctl { padding-bottom: var(--space-xs); }
   .campo-barra:first-child { flex: 1; min-width: 0; }
@@ -379,3 +377,39 @@ select { max-width: 100%; }
   .marca__carrera { padding-left: var(--space-sm); }
 }
 @media (prefers-reduced-motion: reduce) { .carrera { transition: none; } }
+
+/* ------------------------------------------------------------------ cupos */
+.chip--sube { background: var(--color-warn-soft); border-color: var(--color-warn); color: var(--color-warn); }
+.chip--baja { background: var(--color-accent-soft); border-color: var(--color-brand); color: var(--color-brand); }
+.d-rep { fill: var(--color-ink-2); }
+.d-pro { fill: var(--color-cool); }
+.d-nue { fill: var(--color-cool-soft); stroke: var(--color-cool); stroke-width: 1; }
+.tabla--cupos { min-width: 80rem; }
+.cifras--arriba .cifra { align-content: start; }
+.tabla--cupos th.td-materia { min-width: 15rem; }
+.tabla--cupos th.th-barra { width: 12rem; }
+.tabla--cupos td.td-par { white-space: nowrap; }
+.tabla--cupos td.td-barra { padding-inline: var(--space-sm); line-height: 0; }
+.tabla tfoot th, .tabla tfoot td { font-weight: 500; border-top: var(--rule-hair) solid var(--color-rule-2); border-bottom: 0; }
+
+.plegable { background: var(--color-paper-2); border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card); min-width: 0; }
+.plegable > summary { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-xs) var(--space-sm); min-height: 48px; padding: var(--space-2xs) var(--space-lg); cursor: pointer; border-radius: var(--radius-card); }
+.plegable > summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.plegable__titulo { font-weight: 500; }
+.plegable[open] > summary { border-bottom: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card) var(--radius-card) 0 0; }
+.plegable__cuerpo { display: grid; gap: var(--space-xl); padding: var(--space-lg); min-width: 0; }
+.plegable--interno { background: none; border: 0; border-top: var(--rule-hair) solid var(--color-rule); border-radius: 0; }
+.plegable--interno > summary { padding-inline: 0; border-radius: 0; }
+.plegable--interno[open] > summary { border-bottom: 0; border-radius: 0; }
+.plegable--interno > :not(summary) { margin-top: var(--space-sm); }
+.pares { list-style: none; margin: 0; padding: 0; display: grid; max-width: 44rem; }
+.par { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); min-height: 44px; padding-block: var(--space-2xs); border-bottom: var(--rule-hair) solid var(--color-rule); font-size: var(--text-sm); }
+.par__texto { min-width: 0; overflow-wrap: anywhere; }
+.par__flecha { color: var(--color-muted); }
+.checks-materias { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr)); gap: 0 var(--space-lg); }
+.checks-materias .check { align-items: center; }
+fieldset.grupo-checks { border: 0; margin: 0; padding: 0; min-width: 0; }
+fieldset.grupo-checks legend { padding: 0; margin-bottom: var(--space-xs); }
+.campo--corto { max-width: 12rem; }
+.campo--corto input { text-align: right; }
+@media (max-width: 40rem) { .plegable > summary, .plegable__cuerpo { padding-inline: var(--space-md); } .plegable--interno > summary { padding-inline: 0; } }

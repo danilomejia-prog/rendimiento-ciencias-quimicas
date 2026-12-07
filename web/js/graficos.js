@@ -80,6 +80,38 @@ export function leyendaLectura() {
 }
 
 // ---------------------------------------------------------------------------
+// Cupos: composición de la demanda esperada de una materia en una barra.
+// Repitentes, promovidos y nuevos van seguidos; la línea vertical marca a quienes cursan hoy.
+// Todas las filas comparten la escala (maximo), así las barras se pueden comparar.
+// ---------------------------------------------------------------------------
+
+export function barraDemanda(f, maximo) {
+  const m = Math.max(maximo, 1);
+  const x = (v) => clip((v / m) * 100, 0, 100);
+  const rep = x(f.repitentes_esperados);
+  const pro = x(f.promovidos_esperados);
+  const nue = x(f.nuevos);
+  const hoy = x(f.matriculados_actuales);
+  const etiqueta = `Demanda esperada ${n(f.demanda_esperada, 1)}: ${n(f.repitentes_esperados, 1)} repitentes, ${n(f.promovidos_esperados, 1)} promovidos y ${n(f.nuevos, 0)} nuevos. Hoy cursan ${n(f.matriculados_actuales, 0)}.`;
+  return html`<svg class="lectura" width="100%" height="28" role="img" aria-label="${etiqueta}">
+    <rect class="l-pista" x="0" y="9" width="100%" height="10"/>
+    <rect class="d-rep" x="0" y="9" width="${rep}%" height="10"/>
+    <rect class="d-pro" x="${rep}%" y="9" width="${pro}%" height="10"/>
+    ${nue > 0 ? html`<rect class="d-nue" x="${rep + pro}%" y="9" width="${nue}%" height="10"/>` : ""}
+    ${f.matriculados_actuales > 0 ? html`<line class="l-umbral" x1="${hoy}%" x2="${hoy}%" y1="2" y2="26"/>` : ""}
+  </svg>`;
+}
+
+export function leyendaDemanda() {
+  return html`<ul class="leyenda-lectura" aria-label="Cómo leer la barra de composición">
+    <li><svg width="28" height="14" aria-hidden="true"><rect class="d-rep" x="0" y="2" width="28" height="10"/></svg>Repitentes</li>
+    <li><svg width="28" height="14" aria-hidden="true"><rect class="d-pro" x="0" y="2" width="28" height="10"/></svg>Promovidos</li>
+    <li><svg width="28" height="14" aria-hidden="true"><rect class="d-nue" x="0" y="2" width="28" height="10"/></svg>Nuevos</li>
+    <li><svg width="28" height="14" aria-hidden="true"><line class="l-umbral" x1="14" x2="14" y1="0" y2="14"/></svg>Matriculados hoy</li>
+  </ul>`;
+}
+
+// ---------------------------------------------------------------------------
 // Barra apilada horizontal (partes de un todo)
 // ---------------------------------------------------------------------------
 
