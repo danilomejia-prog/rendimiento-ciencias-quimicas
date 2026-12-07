@@ -30,7 +30,7 @@ export function montar(raiz, ctx) {
   const cats = [["Sin posibilidad", "Sin posibilidad"], ["Crítico", "Crítico"], ["Riesgo alto", "Riesgo alto"]];
 
   poner(raiz, html`
-    ${cabecera("En peligro", "Registros con probabilidad baja de aprobar, de la más baja a la más alta.")}
+    ${cabecera("En peligro", "Materias con probabilidad baja de aprobar, de la más baja a la más alta.")}
     <form class="barra-filtros" role="search" aria-label="Filtros" data-form="filtros" novalidate>
       <div class="campo"><label for="f-cat">Categoría</label><select id="f-cat" name="cat">${opciones(cats, ctx.param("cat", ""), "Todas")}</select></div>
       <div class="campo campo--ancho"><label for="f-curso">Curso</label><select id="f-curso" name="curso">${opciones(cursos, ctx.param("curso", ""), "Todos")}</select></div>
@@ -42,8 +42,8 @@ export function montar(raiz, ctx) {
     <p class="resultado" role="status" aria-live="polite" data-resultado></p>
 
     <section class="seccion" aria-labelledby="h-reg">
-      <h2 id="h-reg">Registros en peligro</h2>
-      <div class="tabla-marco" tabindex="0" role="region" aria-label="Registros en peligro, se desplaza horizontalmente"><div data-tabla="registros"></div></div>
+      <h2 id="h-reg">Materias en peligro</h2>
+      <div class="tabla-marco" tabindex="0" role="region" aria-label="Materias en peligro, se desplaza horizontalmente"><div data-tabla="registros"></div></div>
     </section>
 
     <section class="seccion" aria-labelledby="h-est">
@@ -68,12 +68,12 @@ export function montar(raiz, ctx) {
     const orden = ctx.param("ord", "prob");
     const dir = ctx.param("dir", "asc");
     ultimas = ordenar(filtrar(), CLAVES[orden] ?? CLAVES.prob, dir);
-    $("[data-resultado]", raiz).textContent = `${n(ultimas.length, 0)} de ${n(peligro.length, 0)} registros en peligro.`;
+    $("[data-resultado]", raiz).textContent = `${n(ultimas.length, 0)} de ${n(peligro.length, 0)} materias en peligro.`;
     const TOPE = 500;
     const visibles = ultimas.slice(0, TOPE);
     poner($('[data-tabla="registros"]', raiz), ultimas.length ? html`
       <table class="tabla tabla--peligro">
-        <caption class="visually-hidden">Registros en peligro</caption>
+        <caption class="visually-hidden">Materias en peligro</caption>
         <thead><tr>
           ${thOrden("Estudiante", "nombre", orden, dir)}
           ${thOrden("Curso", "curso", orden, dir)}
@@ -94,7 +94,7 @@ export function montar(raiz, ctx) {
           <td class="num medido">${prob(f.prob_aprobar)}</td>
           <td class="num">${celdaInterciclo(f, par)}</td></tr>`)}</tbody>
       </table>${ultimas.length > TOPE ? html`<p class="ayuda">Se muestran ${TOPE}. Afina los filtros o exporta el CSV para verlos todos.</p>` : ""}`
-      : html`<div class="vacio vacio--tabla" role="status"><h3>Nada con esos filtros</h3><p>Quita algún filtro para volver a ver los registros en peligro.</p><button class="btn" type="button" data-accion="limpiar">Quitar filtros</button></div>`);
+      : html`<div class="vacio vacio--tabla" role="status"><h3>Nada con esos filtros</h3><p>Quita algún filtro para volver a ver las materias en peligro.</p><button class="btn" type="button" data-accion="limpiar">Quitar filtros</button></div>`);
 
     const cedulas = new Set(ultimas.map((f) => f.cedula));
     const est = d.re.filter((e) => e.materias_en_peligro > 0 && cedulas.has(e.cedula)).slice(0, 200);

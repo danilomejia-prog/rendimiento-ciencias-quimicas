@@ -379,6 +379,60 @@ export function resumenGlobal(proy) {
   };
 }
 
+// Vista por estudiante del periodo: cada estudiante cuenta una vez.
+// - categoria: la de su materia más comprometida (la peor).
+// - P(aprobar todo) = producto de sus P(aprobar) (materias independientes, como en el resto del modelo);
+//   la suma sobre estudiantes es una Poisson-binomial: esperados e intervalo de 90 %.
+// - perdidas: número esperado de estudiantes que pierden 0, 1, 2 y 3 o más materias
+//   (suma de la Poisson-binomial de cada estudiante sobre sus materias).
+// - escenarios: estudiantes que aprueban todas sus materias con cada nota pendiente
+//   una desviación por debajo, igual o por encima de lo proyectado.
+export function resumenPorEstudiante(proy, umbral) {
+  const grupos = [...agrupar(conNotas(proy), (f) => `${f.periodo}|${f.cedula}`).values()];
+  const porCategoria = Object.fromEntries(CATEGORIAS.slice(0, -1).map((c) => [c, 0]));
+  const perdidas = [0, 0, 0, 0]; // 0, 1, 2, 3 o más
+  const pTodo = [];
+  const rendimiento = [];
+  let peligro = 0;
+  let alerta = 0;
+  const esc = { baja: 0, base: 0, alta: 0 };
+  for (const x of grupos) {
+    const peor = x.reduce((m, f) => Math.min(m, CATEGORIAS.indexOf(f.categoria)), CATEGORIAS.length - 2);
+    porCategoria[CATEGORIAS[peor]]++;
+    if (x.some((f) => EN_PELIGRO.has(f.categoria))) peligro++;
+    if (x.some((f) => f.alerta_interciclo)) alerta++;
+    pTodo.push(x.reduce((s, f) => s * f.prob_aprobar, 1));
+    const dist = poissonBinomial(x.map((f) => 1 - f.prob_aprobar));
+    dist.forEach((v, k) => { perdidas[Math.min(k, 3)] += v; });
+    const rend = media(x.map((f) => f.rendimiento_actual).filter(esNum));
+    if (esNum(rend)) rendimiento.push(rend);
+    if (x.every((f) => f.proy_baja >= umbral)) esc.baja++;
+    if (x.every((f) => f.proyeccion >= umbral)) esc.base++;
+    if (x.every((f) => f.proy_alta >= umbral)) esc.alta++;
+  }
+  const n = grupos.length;
+  const esperados = pTodo.reduce((s, v) => s + v, 0);
+  const dist = poissonBinomial(pTodo);
+  return {
+    estudiantes: n,
+    por_categoria: porCategoria,
+    en_peligro: peligro,
+    alerta_interciclo: alerta,
+    aprueban_todo_esperados: r(esperados, 1),
+    aprueban_todo_min_90: cuantilDiscreto(dist, 0.05),
+    aprueban_todo_max_90: cuantilDiscreto(dist, 0.95),
+    tasa_aprueban_todo: n ? r((esperados / n) * 100, 1) : null,
+    pierden_alguna_esperados: r(n - esperados, 1),
+    perdidas_esperadas: perdidas.map((v, k) => ({ materias: k === 3 ? "3 o más" : String(k), estudiantes: r(v, 1) })),
+    rendimiento_promedio: rendimiento,
+    escenarios: [
+      { escenario: "Pesimista (−1σ)", aprueban: esc.baja, total: n },
+      { escenario: "Base (proyección)", aprueban: esc.base, total: n },
+      { escenario: "Optimista (+1σ)", aprueban: esc.alta, total: n },
+    ],
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Simulador y escenarios
 // ---------------------------------------------------------------------------

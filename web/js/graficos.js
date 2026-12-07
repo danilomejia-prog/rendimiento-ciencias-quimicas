@@ -151,7 +151,7 @@ const M = { l: 40, r: 10, t: 14, b: 30 };
 // Histograma del rendimiento actual con la línea del umbral
 // ---------------------------------------------------------------------------
 
-export function histograma(ancho, valores, umbral, bin = 5) {
+export function histograma(ancho, valores, umbral, bin = 5, unidad = "registros") {
   const alto = 220;
   const W = ancho - M.l - M.r;
   const H = alto - M.t - M.b;
@@ -167,11 +167,11 @@ export function histograma(ancho, valores, umbral, bin = 5) {
     const x = M.l + i * bw + (bw - grosor) / 2;
     const lo = i * bin;
     const hi = Math.min(100, lo + bin);
-    items.push({ x: x + grosor / 2, y: M.t + H - h, texto: `${n(c, 0)} registros con rendimiento actual de ${n(lo, 0)} a ${n(hi, 0)}` });
+    items.push({ x: x + grosor / 2, y: M.t + H - h, texto: `${n(c, 0)} ${unidad} con rendimiento actual de ${n(lo, 0)} a ${n(hi, 0)}` });
     return html`<rect class="barra barra--cool" data-i="${i}" x="${x}" y="${M.t + H - h}" width="${grosor}" height="${Math.max(h, 0)}"/>`;
   });
   const xu = M.l + (clip(umbral, 0, 100) / 100) * W;
-  const svg = html`<svg class="grafico-svg" width="${ancho}" height="${alto}" viewBox="0 0 ${ancho} ${alto}" role="img" tabindex="0" aria-label="Histograma del rendimiento actual de ${n(valores.length, 0)} registros. Usa las flechas para recorrer las barras.">
+  const svg = html`<svg class="grafico-svg" width="${ancho}" height="${alto}" viewBox="0 0 ${ancho} ${alto}" role="img" tabindex="0" aria-label="Histograma del rendimiento actual de ${n(valores.length, 0)} ${unidad}. Usa las flechas para recorrer las barras.">
     ${marcas.map((v) => html`<line class="rejilla" x1="${M.l}" x2="${M.l + W}" y1="${M.t + H - (v / tope) * H}" y2="${M.t + H - (v / tope) * H}"/><text class="t-eje num" x="${M.l - 6}" y="${M.t + H - (v / tope) * H + 4}" text-anchor="end">${n(v, 0)}</text>`)}
     ${barras}
     ${[0, 20, 40, 60, 80, 100].map((v) => html`<text class="t-eje num" x="${M.l + (v / 100) * W}" y="${alto - 8}" text-anchor="middle">${v}</text>`)}
@@ -227,7 +227,7 @@ export function dispersion(ancho, puntos) {
     texto: `${p.estudiante}, ${p.curso}: Aprovechamiento I ${n(p.AI, 1)}, Examen Interciclo ${n(p.EI, 1)}, ${p.categoria}`,
   }));
   const ticks = [0, 25, 50, 75, 100];
-  const svg = html`<svg class="grafico-svg" width="${ancho}" height="${alto}" viewBox="0 0 ${ancho} ${alto}" role="img" tabindex="0" aria-label="Dispersión de Aprovechamiento I contra Examen Interciclo, ${n(puntos.length, 0)} registros. Usa las flechas para recorrer los puntos de izquierda a derecha.">
+  const svg = html`<svg class="grafico-svg" width="${ancho}" height="${alto}" viewBox="0 0 ${ancho} ${alto}" role="img" tabindex="0" aria-label="Dispersión de Aprovechamiento I contra Examen Interciclo, ${n(puntos.length, 0)} notas de estudiante por materia. Usa las flechas para recorrer los puntos de izquierda a derecha.">
     ${ticks.map((v) => html`<line class="rejilla" x1="${M.l}" x2="${M.l + W}" y1="${Y(v)}" y2="${Y(v)}"/><line class="rejilla" x1="${X(v)}" x2="${X(v)}" y1="${M.t}" y2="${M.t + H}"/>
       <text class="t-eje num" x="${M.l - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text><text class="t-eje num" x="${X(v)}" y="${M.t + H + 16}" text-anchor="middle">${v}</text>`)}
     <text class="t-eje" x="${M.l + W}" y="${alto - 4}" text-anchor="end">Aprovechamiento I</text>

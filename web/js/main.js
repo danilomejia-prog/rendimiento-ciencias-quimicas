@@ -1,7 +1,7 @@
 // Arranque, estado y enrutador por hash (#/pestaña?param=valor).
 import { $, html, poner } from "./dom.js";
 import { cargarPeriodos, guardarPref, leerPref, modo } from "./almacen.js";
-import { escenarios, parametrosPorDefecto, proyectar, resumenCursos, resumenEstudiantes, resumenGlobal } from "./proyeccion.js";
+import { escenarios, parametrosPorDefecto, proyectar, resumenCursos, resumenEstudiantes, resumenGlobal, resumenPorEstudiante } from "./proyeccion.js";
 import { bloqueError, cabecera, esqueletoVista, fijarBase } from "./vistas/comunes.js";
 import { CARRERAS, esSlug, nombreCarrera } from "./carreras.js";
 import * as inicio from "./vistas/inicio.js";
@@ -118,7 +118,7 @@ const ctx = {
     const proy = proyectar(p.registros, estado.par);
     memo = {
       clave,
-      valor: { proy, g: resumenGlobal(proy), rc: resumenCursos(proy), re: resumenEstudiantes(proy), esc: escenarios(proy, estado.par.umbral) },
+      valor: { proy, g: resumenGlobal(proy), rc: resumenCursos(proy), re: resumenEstudiantes(proy), esc: escenarios(proy, estado.par.umbral), pe: resumenPorEstudiante(proy, estado.par.umbral) },
     };
     return memo.valor;
   },
