@@ -6,18 +6,23 @@
 //   promovidos  = estudiantes matriculados hoy en algún prerrequisito de X y no en X,
 //                 con prob. de aprobar TODOS los prerrequisitos que cursan ahora
 //                 (producto de sus P(aprobar)), por la tasa de continuidad;
-//   nuevos      = cupos que el usuario fija a mano (p.ej. admisión a primer nivel).
+//   nuevos      = cupos que el usuario fija a mano (p.ej. promovidos de nivelación a primer nivel).
 // La suma de Bernoulli independientes es una Poisson-binomial: de ahí la demanda
 // esperada y su intervalo del 90 %. Los paralelos salen de dividir la demanda
 // (el extremo alto del intervalo, para no quedarse corto) para la capacidad.
 //
 // Supuestos explícitos (se muestran en la interfaz):
 // - Todas las materias se ofertan cada ciclo (lo que se observa en los datos).
-// - Quien cursa un prerrequisito ya aprobó los demás prerrequisitos que no cursa ahora.
+// - Quien cursa un prerrequisito ya aprobó los demás prerrequisitos que no cursa ahora,
+//   salvo que, con la malla cargada, ese prerrequisito sea de un nivel más alto que la materia
+//   más avanzada que cursa hoy: entonces aún no puede tomar la materia.
 // - Los grupos "S" son prácticas de los mismos estudiantes del grupo teórico "G":
 //   no suman demanda, solo indican cuántos paralelos de práctica tiene la materia.
 // - Sin prerrequisitos definidos, una materia solo recibe repitentes y nuevos:
-//   la demanda queda subestimada y se marca.
+//   la demanda queda subestimada y se marca. Con la malla cargada, una materia de nivel N
+//   sin prerrequisitos recibe a quienes cursan materias del nivel N-1 (origen "nivel").
+// - Materias sin calificación con pesos (prácticas, titulación) entran si están en la malla:
+//   sus estudiantes se dan por aprobados (no hay notas para proyectar) y no generan repitentes.
 
 import { poissonBinomial } from "./proyeccion.js";
 
@@ -33,7 +38,8 @@ export function opcionesCuposPorDefecto() {
     capacidad_teoria: null, // null = la sección teórica más grande observada en la carrera
     capacidad_practica: null, // null = la sección de práctica más grande observada
     primer_nivel: [], // curso_id de primer nivel: reciben la admisión
-    admision: 0, // estudiantes nuevos que entran a primer nivel
+    admision: 0, // promovidos de nivelación que entran a primer nivel
+    niveles: {}, // { curso_id: nivel } de la malla
     nivel_confianza: 0.9,
   };
 }
@@ -106,12 +112,30 @@ export function proyectarCupos(proy, registros, malla = [], opciones = opcionesC
     const m = prob.get(ced);
     m.set(id, m.has(id) ? Math.min(m.get(id), p) : p);
   }
+  // Materias de la malla sin calificación con pesos: sus estudiantes se dan por aprobados.
+  const niveles = op.niveles ?? {};
+  for (const f of registros) {
+    const id = f.curso_id || sinTildes(f.curso);
+    if (f.calificable !== false || niveles[id] === undefined || cat.get(id)?.calificable) continue;
+    const ced = String(f.cedula);
+    if (!prob.has(ced)) prob.set(ced, new Map());
+    if (!prob.get(ced).has(id)) prob.get(ced).set(id, 1);
+  }
+
+  // Nivel más avanzado que cursa hoy cada estudiante (solo con la malla cargada).
+  const nivelEst = new Map();
+  for (const [ced, m] of prob) {
+    const ns = [...m.keys()].map((k) => niveles[k]).filter((n) => n !== undefined);
+    if (ns.length) nivelEst.set(ced, Math.max(...ns));
+  }
 
   const prereqDe = new Map();
-  for (const { de, a } of malla) {
+  const origenDe = new Map(); // curso_id -> "malla" | "nivel"
+  for (const { de, a, origen } of malla) {
     if (!de || !a || de === a) continue;
     if (!prereqDe.has(a)) prereqDe.set(a, new Set());
     prereqDe.get(a).add(de);
+    if (origenDe.get(a) !== "malla") origenDe.set(a, origen === "nivel" ? "nivel" : "malla");
   }
 
   // Capacidad por defecto: la sección más grande que la carrera ya dicta (no la matrícula de cada materia).
@@ -121,14 +145,16 @@ export function proyectarCupos(proy, registros, malla = [], opciones = opcionesC
   const primerNivel = new Set(op.primer_nivel ?? []);
   const filas = [];
   for (const c of cat.values()) {
-    if (!c.calificable) continue;
     const id = c.curso_id;
+    const enMalla = niveles[id] !== undefined;
+    if (!c.calificable && !enMalla) continue;
     const pre = [...(prereqDe.get(id) ?? [])];
     const bern = []; // probabilidades individuales de matricularse en X el próximo ciclo
     let rep = 0;
     let pro = 0;
 
     for (const [ced, m] of prob) {
+      const nivelHoy = nivelEst.get(ced);
       if (m.has(id)) {
         const q = (1 - m.get(id)) * op.tasa_repitentes;
         if (q > 0) { bern.push(q); rep += q; }
@@ -136,6 +162,7 @@ export function proyectarCupos(proy, registros, malla = [], opciones = opcionesC
       }
       const cursa = pre.filter((k) => m.has(k));
       if (!cursa.length) continue;
+      if (nivelHoy !== undefined && pre.some((k) => !m.has(k) && niveles[k] !== undefined && niveles[k] > nivelHoy)) continue;
       const q = cursa.reduce((s, k) => s * m.get(k), 1) * op.tasa_promovidos;
       if (q > 0) { bern.push(q); pro += q; }
     }
@@ -157,8 +184,11 @@ export function proyectarCupos(proy, registros, malla = [], opciones = opcionesC
     filas.push({
       curso_id: id,
       curso: c.curso,
+      nivel: enMalla ? niveles[id] : null,
+      sin_calificacion: !c.calificable,
       matriculados_actuales: c.estudiantes.size,
       prerrequisitos: pre.map((k) => ({ curso_id: k, curso: cat.get(k)?.curso ?? k })),
+      origen_promovidos: pre.length ? origenDe.get(id) : null,
       sin_prerrequisito: pre.length === 0 && !primerNivel.has(id),
       primer_nivel: primerNivel.has(id),
       repitentes_esperados: r1(rep),
@@ -178,6 +208,23 @@ export function proyectarCupos(proy, registros, malla = [], opciones = opcionesC
     });
   }
   return filas.sort((a, b) => b.demanda_esperada - a.demanda_esperada);
+}
+
+// Subtotales por nivel de la malla (null = materias que no están en la malla), en orden de nivel.
+export function resumenPorNivel(filas) {
+  const g = new Map();
+  for (const f of filas) {
+    const k = f.nivel ?? null;
+    if (!g.has(k)) g.set(k, []);
+    g.get(k).push(f);
+  }
+  return [...g.entries()]
+    .sort(([a], [b]) => (a === null) - (b === null) || a - b)
+    .map(([nivel, fs]) => ({
+      nivel,
+      ...resumenCupos(fs),
+      filas: [...fs].sort((a, b) => String(a.curso).localeCompare(String(b.curso), "es")),
+    }));
 }
 
 export function resumenCupos(filas) {

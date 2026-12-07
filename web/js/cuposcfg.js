@@ -1,7 +1,7 @@
 // Configuración de Cupos (una por carrera) y el cálculo que comparten las vistas.
 // Sin DOM: se puede probar con node.
 
-import { catalogoMaterias, opcionesCuposPorDefecto, proyectarCupos, resumenCupos } from "./cupos.js";
+import { catalogoMaterias, opcionesCuposPorDefecto, proyectarCupos, resumenCupos, resumenPorNivel } from "./cupos.js";
 
 const sinTildes = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
 const num = (v, min = 0, max = Infinity) => {
@@ -15,7 +15,9 @@ export function cfgPorDefecto() {
     malla: [], // [{ de, a }] prerrequisito -> materia siguiente
     extras: [], // [{ curso_id, curso }] materias que aún no existen en los datos
     primer_nivel: [], // curso_id
-    admision: 0,
+    admision: 0, // promovidos de nivelación a primer nivel
+    niveles: {}, // { curso_id: nivel } desde la malla en PDF
+    malla_info: null, // { programa, malla, materias, pares, externos, cargada } del último PDF de malla
     nuevos: {}, // { curso_id: n } sobrescribe la admisión
     capacidad: {}, // { curso_id: { teoria, practica } }
     capacidad_teoria: null, // null = observada
@@ -42,6 +44,21 @@ export function normalizarCfg(g) {
     const nombre = String(e?.curso ?? "").trim();
     if (id && nombre && !c.extras.some((x) => x.curso_id === id)) c.extras.push({ curso_id: id, curso: nombre });
   }
+  for (const [id, v] of Object.entries(g.niveles && typeof g.niveles === "object" ? g.niveles : {})) {
+    const x = num(v, 1, 30);
+    if (id && x !== null) c.niveles[id] = Math.round(x);
+  }
+  if (g.malla_info && typeof g.malla_info === "object") {
+    const mi = g.malla_info;
+    c.malla_info = {
+      programa: String(mi.programa ?? ""),
+      malla: String(mi.malla ?? ""),
+      materias: num(mi.materias, 0) ?? 0,
+      pares: num(mi.pares, 0) ?? 0,
+      externos: Array.isArray(mi.externos) ? mi.externos.map(String) : [],
+      cargada: String(mi.cargada ?? ""),
+    };
+  }
   c.primer_nivel = [...new Set((Array.isArray(g.primer_nivel) ? g.primer_nivel : []).map(String).filter(Boolean))];
   c.admision = num(g.admision, 0) ?? 0;
   for (const [id, v] of Object.entries(g.nuevos && typeof g.nuevos === "object" ? g.nuevos : {})) {
@@ -58,6 +75,38 @@ export function normalizarCfg(g) {
   c.tasa_repitentes = num(g.tasa_repitentes, 0, 1) ?? 1;
   c.tasa_promovidos = num(g.tasa_promovidos, 0, 1) ?? 1;
   return c;
+}
+
+// Aplica una malla leída del PDF de NOVA (lectores/malla.js): reemplaza los prerrequisitos,
+// fija el nivel de cada materia, marca el primer nivel y guarda los nombres de las materias
+// que aún no aparecen en las notas. Conserva admisión, capacidades, tasas y cupos manuales.
+export function aplicarMallaPdf(cfg, res, cargada = new Date().toISOString().slice(0, 10)) {
+  const c = normalizarCfg(cfg);
+  c.malla = res.pares.map(({ de, a }) => ({ de, a }));
+  c.niveles = Object.fromEntries(res.materias.filter((m) => m.nivel !== null).map((m) => [m.curso_id, m.nivel]));
+  c.primer_nivel = res.materias.filter((m) => m.nivel === 1).map((m) => m.curso_id);
+  for (const m of res.materias) {
+    if (m.curso && !c.extras.some((x) => x.curso_id === m.curso_id)) c.extras.push({ curso_id: m.curso_id, curso: m.curso });
+  }
+  c.malla_info = { programa: res.programa, malla: res.malla, materias: res.materias.length, pares: res.pares.length, externos: res.externos, cargada };
+  return normalizarCfg(c);
+}
+
+// Prerrequisitos efectivos: los de la malla más, para cada materia de nivel N > 1 sin
+// prerrequisitos, las materias del nivel N-1 (origen "nivel": quienes cursan ese nivel la siguen).
+export function mallaEfectiva(cfg) {
+  const out = cfg.malla.map((p) => ({ ...p, origen: "malla" }));
+  const conPre = new Set(cfg.malla.map((p) => p.a));
+  const porNivel = new Map();
+  for (const [id, n] of Object.entries(cfg.niveles)) {
+    if (!porNivel.has(n)) porNivel.set(n, []);
+    porNivel.get(n).push(id);
+  }
+  for (const [id, n] of Object.entries(cfg.niveles)) {
+    if (n <= 1 || conPre.has(id)) continue;
+    for (const de of porNivel.get(n - 1) ?? []) out.push({ de, a: id, origen: "nivel" });
+  }
+  return out;
 }
 
 // Materias que se pueden elegir: las calificables de todos los periodos de la carrera más las creadas a mano.
@@ -81,7 +130,7 @@ export function calcularCupos({ proy, registros, registrosTodos = registros, cfg
   const materias = materiasDisponibles(registrosTodos, cfg);
   const hoy = catalogoMaterias(registros);
   const nombre = new Map(materias.map((m) => [m.curso_id, m.curso]));
-  const necesarias = new Set([...cfg.malla.map((p) => p.a), ...cfg.primer_nivel]);
+  const necesarias = new Set([...cfg.malla.map((p) => p.a), ...cfg.primer_nivel, ...Object.keys(cfg.niveles)]);
   const extra = [...necesarias].filter((id) => !hoy.has(id)).map((id) => ({ curso_id: id, curso: nombre.get(id) ?? id }));
   const opciones = {
     ...opcionesCuposPorDefecto(),
@@ -93,11 +142,12 @@ export function calcularCupos({ proy, registros, registrosTodos = registros, cfg
     capacidad_practica: cfg.capacidad_practica,
     primer_nivel: cfg.primer_nivel,
     admision: cfg.admision,
+    niveles: cfg.niveles,
   };
-  const filas = proyectarCupos(proy, registros, cfg.malla, opciones, extra);
+  const filas = proyectarCupos(proy, registros, mallaEfectiva(cfg), opciones, extra);
   // Prerrequisitos por nombre aunque no se dicten este ciclo.
   for (const f of filas) f.prerrequisitos = f.prerrequisitos.map((p) => ({ curso_id: p.curso_id, curso: nombre.get(p.curso_id) ?? p.curso }));
-  return { filas, resumen: resumenCupos(filas), materias, observada: capacidadObservada(registros), nombre };
+  return { filas, resumen: resumenCupos(filas), porNivel: resumenPorNivel(filas), materias, observada: capacidadObservada(registros), nombre };
 }
 
 // ---------------------------------------------------------------- malla en CSV

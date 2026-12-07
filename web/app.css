@@ -384,12 +384,14 @@ select { max-width: 100%; }
 .d-rep { fill: var(--color-ink-2); }
 .d-pro { fill: var(--color-cool); }
 .d-nue { fill: var(--color-cool-soft); stroke: var(--color-cool); stroke-width: 1; }
-.tabla--cupos { min-width: 80rem; }
+.tabla--cupos { min-width: 64rem; }
 .cifras--arriba .cifra { align-content: start; }
 .tabla--cupos th.td-materia { min-width: 15rem; }
 .tabla--cupos th.th-barra { width: 12rem; }
 .tabla--cupos td.td-par { white-space: nowrap; }
 .tabla--cupos td.td-barra { padding-inline: var(--space-sm); line-height: 0; }
+.tabla--cupos .fila-grupo th, .tabla--cupos .fila-grupo td { background: var(--color-paper-2); font-weight: 500; border-bottom-color: var(--color-rule-2); }
+.tabla--cupos tbody + tbody .fila-grupo th, .tabla--cupos tbody + tbody .fila-grupo td { border-top: var(--rule-hair) solid var(--color-rule-2); }
 .tabla tfoot th, .tabla tfoot td { font-weight: 500; border-top: var(--rule-hair) solid var(--color-rule-2); border-bottom: 0; }
 
 .plegable { background: var(--color-paper-2); border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card); min-width: 0; }
