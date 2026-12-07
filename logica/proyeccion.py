@@ -91,6 +91,10 @@ class Parametros:
     corte_bajo: float = 0.80
     corte_moderado: float = 0.50
     corte_alto: float = 0.20
+    # Regla de la facultad: con 27 puntos o menos de 45 al interciclo (AI /25 + EI /20,
+    # el 60 %) el estudiante está en más riesgo de perder: mínimo "Riesgo alto".
+    regla_interciclo: bool = True
+    umbral_interciclo: float = 27.0
     fuente: str = "valores por defecto"
 
     def to_dict(self) -> dict:
@@ -155,6 +159,13 @@ def categorizar(prob: float, acumulado: float, necesita: float, peso_restante: f
     if prob >= par.corte_alto:
         return "Riesgo alto"
     return "Crítico"
+
+
+def aplicar_regla_interciclo(cat: str, alerta: bool) -> str:
+    """Sube la categoría hasta "Riesgo alto" si era mejor (nunca la mejora)."""
+    if not alerta or cat == "Sin notas":
+        return cat
+    return "Riesgo alto" if CATEGORIAS.index(cat) > CATEGORIAS.index("Riesgo alto") else cat
 
 
 # ----------------------------------------------------------------------------
@@ -248,7 +259,14 @@ def proyectar_curso(curso_df: pd.DataFrame, par: Parametros) -> pd.DataFrame:
             prob = float(np.clip((b - u) / (b - a), 0, 1)) if b - a > 1e-12 else float(proy >= par.umbral)
 
         req_pct = necesita / peso_rest * 100 if peso_rest > 0 else float("nan")
-        cat = categorizar(prob, acum, necesita, peso_rest, tiene_notas, par)
+        cat_modelo = categorizar(prob, acum, necesita, peso_rest, tiene_notas, par)
+        etapa_inter = "AI" in registrados and "EI" in registrados and "EF" not in registrados
+        pts_inter = None
+        if etapa_inter:
+            pts_inter = sum((0.0 if pd.isna(r.get(c)) else float(r[c])) * PESO[c] / 100 for c in ("AI", "EI"))
+        alerta = bool(par.regla_interciclo and tiene_notas and pts_inter is not None
+                      and pts_inter <= par.umbral_interciclo + 1e-9)
+        cat = aplicar_regla_interciclo(cat_modelo, alerta)
         filas.append({
             "acumulado": round(acum, 2),
             "peso_evaluado": peso_eval,
@@ -262,6 +280,9 @@ def proyectar_curso(curso_df: pd.DataFrame, par: Parametros) -> pd.DataFrame:
             "sigma": round(sigma, 2),
             "prob_aprobar": round(prob, 3),
             "categoria": cat,
+            "categoria_modelo": cat_modelo,
+            "puntos_interciclo": round(pts_inter, 2) if pts_inter is not None else np.nan,
+            "alerta_interciclo": alerta,
             "faltan_notas": ", ".join(NOMBRE[c] for c in faltantes),
             "componentes_registrados": ", ".join(registrados),
             **{f"esperado_{c}": round(v, 1) for c, v in detalle.items()},
@@ -308,6 +329,7 @@ def resumen_cursos(proy: pd.DataFrame) -> pd.DataFrame:
             "reprobados_esperados": round(n - p.sum(), 1),
             "tasa_aprobacion_esperada": round(p.mean() * 100, 1),
             "en_peligro": int(g["categoria"].isin(EN_PELIGRO).sum()),
+            "alertas_interciclo": int(g["alerta_interciclo"].sum()),
             **{f"n_{c}": int((g["categoria"] == c).sum()) for c in CATEGORIAS[:-1]},
         })
     return pd.DataFrame(filas)
@@ -326,6 +348,7 @@ def resumen_estudiantes(proy: pd.DataFrame) -> pd.DataFrame:
             "codigo": x["codigo"].iloc[0] if "codigo" in x else "",
             "materias": len(x),
             "materias_en_peligro": len(peligro),
+            "alertas_interciclo": int(x["alerta_interciclo"].sum()),
             "perdidas_esperadas": round(float((1 - x["prob_aprobar"]).sum()), 2),
             "prob_aprobar_todo": round(float(np.prod(x["prob_aprobar"])), 3),
             "rendimiento_promedio": round(float(x["rendimiento_actual"].mean()), 1),
@@ -359,6 +382,8 @@ def resumen_global(proy: pd.DataFrame) -> dict:
         "tasa_aprobacion_esperada": round(float(p.mean() * 100), 1) if len(p) else float("nan"),
         "registros_en_peligro": int(g["categoria"].isin(EN_PELIGRO).sum()),
         "estudiantes_en_peligro": int(g.loc[g["categoria"].isin(EN_PELIGRO), "cedula"].nunique()),
+        "alertas_interciclo": int(g["alerta_interciclo"].sum()),
+        "estudiantes_alerta_interciclo": int(g.loc[g["alerta_interciclo"], "cedula"].nunique()),
         "por_categoria": g["categoria"].value_counts().reindex(CATEGORIAS[:-1], fill_value=0).to_dict(),
     }
 

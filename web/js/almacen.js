@@ -4,6 +4,7 @@
 // Si IndexedDB no está disponible (navegación privada, políticas), se usa memoria de la pestaña.
 
 import { claveRegistro, finalizar } from "./lectores/normalizar.js";
+import { carreraDeRegistro } from "./carreras.js";
 
 const BD = "rendimiento-ingenieria-ambiental";
 const TABLA = "periodos";
@@ -47,9 +48,18 @@ async function conFallback(accionBD, accionMem) {
   return accionMem();
 }
 
+// Datos guardados antes de existir las carreras no traen el campo: se deriva del programa.
+// Si el programa no dice nada, vienen de la versión de Ingeniería Ambiental.
+export function asegurarCarrera(registros) {
+  return registros.map((r) => {
+    const c = carreraDeRegistro(r, "ambiental");
+    return r.carrera === c ? r : { ...r, carrera: c };
+  });
+}
+
 export async function cargarPeriodos() {
   const lista = await conFallback(() => pedir("readonly", (s) => s.getAll()), () => [...memoria.values()]);
-  return lista.sort((a, b) => String(b.id).localeCompare(String(a.id)));
+  return lista.map((p) => ({ ...p, registros: asegurarCarrera(p.registros ?? []) })).sort((a, b) => String(b.id).localeCompare(String(a.id)));
 }
 
 export async function guardarPeriodo(p) {
@@ -93,7 +103,7 @@ export function leerRespaldo(texto) {
   if (!o || o.formato !== FORMATO || !Array.isArray(o.periodos)) throw new Error("El archivo no es una copia de respaldo de esta aplicación.");
   const periodos = o.periodos.map((p) => {
     if (!p || typeof p.id !== "string" || !Array.isArray(p.registros)) throw new Error("La copia de respaldo tiene un periodo mal formado.");
-    return { id: p.id, tipo: p.tipo === "historico" ? "historico" : "actual", guardado: p.guardado ?? new Date().toISOString(), registros: finalizar(p.registros) };
+    return { id: p.id, tipo: p.tipo === "historico" ? "historico" : "actual", guardado: p.guardado ?? new Date().toISOString(), registros: asegurarCarrera(finalizar(p.registros)) };
   });
   return { periodos, parametros: o.parametros && typeof o.parametros === "object" ? o.parametros : null };
 }

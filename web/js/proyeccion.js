@@ -52,8 +52,26 @@ export function parametrosPorDefecto() {
     corte_bajo: 0.8,
     corte_moderado: 0.5,
     corte_alto: 0.2,
+    // Regla de la facultad: con 27 puntos o menos de 45 al interciclo
+    // (Aprovechamiento I /25 + Examen Interciclo /20, es decir el 60 %),
+    // el estudiante está en más riesgo de perder: mínimo "Riesgo alto".
+    regla_interciclo: true,
+    umbral_interciclo: 27,
     fuente: "valores por defecto",
   };
+}
+
+// Puntos al interciclo (/45) si el curso ya registró AI y EI y aún no el examen final.
+export function puntosInterciclo(registrados, acumuladoFila) {
+  if (!registrados.includes("AI") || !registrados.includes("EI") || registrados.includes("EF")) return null;
+  return acumuladoFila;
+}
+
+const ORDEN = new Map(CATEGORIAS.map((c, i) => [c, i]));
+// Sube la categoría hasta "Riesgo alto" si era mejor (nunca la mejora).
+function aplicarReglaInterciclo(cat, alerta) {
+  if (!alerta || cat === "Sin notas") return cat;
+  return ORDEN.get(cat) > ORDEN.get("Riesgo alto") ? "Riesgo alto" : cat;
 }
 
 // ---------------------------------------------------------------------------
@@ -219,6 +237,9 @@ export function proyectarCurso(filas, par) {
 
     const lo = acum;
     const hi = acum + pesoRest;
+    // Puntos AI+EI (/45) solo en etapa de interciclo; con AII ya registrado se aísla la parte AI+EI.
+    const ptsInter = puntosInterciclo(registrados, (nota(f, "AI") * PESO.AI + nota(f, "EI") * PESO.EI) / 100);
+    const alerta = par.regla_interciclo !== false && tieneNotas && ptsInter !== null && ptsInter <= (par.umbral_interciclo ?? 27) + 1e-9;
     return {
       ...f,
       acumulado: r(acum, 2),
@@ -232,7 +253,10 @@ export function proyectarCurso(filas, par) {
       proy_alta: r(clip(proy + sigma, lo, hi), 2),
       sigma: r(sigma, 2),
       prob_aprobar: r(prob, 3),
-      categoria: categorizar(prob, necesita, pesoRest, tieneNotas, par),
+      categoria: aplicarReglaInterciclo(categorizar(prob, necesita, pesoRest, tieneNotas, par), alerta),
+      categoria_modelo: categorizar(prob, necesita, pesoRest, tieneNotas, par),
+      puntos_interciclo: ptsInter === null ? null : r(ptsInter, 2),
+      alerta_interciclo: alerta,
       faltan_notas: faltantes.map((c) => NOMBRE[c]),
       componentes_registrados: registrados,
       componentes_pendientes: pendientes,
@@ -293,6 +317,7 @@ export function resumenCursos(proy) {
       reprobados_esperados: r(n - esperados, 1),
       tasa_aprobacion_esperada: r((esperados / n) * 100, 1),
       en_peligro: g.filter((f) => EN_PELIGRO.has(f.categoria)).length,
+      alertas_interciclo: g.filter((f) => f.alerta_interciclo).length,
       por_categoria: porCat,
       distribucion: dist,
     });
@@ -311,6 +336,7 @@ export function resumenEstudiantes(proy) {
       codigo: x[0].codigo ?? "",
       materias: x.length,
       materias_en_peligro: peligro.length,
+      alertas_interciclo: x.filter((f) => f.alerta_interciclo).length,
       perdidas_esperadas: r(x.reduce((s, f) => s + (1 - f.prob_aprobar), 0), 2),
       prob_aprobar_todo: r(x.reduce((s, f) => s * f.prob_aprobar, 1), 3),
       rendimiento_promedio: r(media(x.map((f) => f.rendimiento_actual).filter(esNum)), 1),
@@ -347,6 +373,8 @@ export function resumenGlobal(proy) {
     tasa_aprobacion_esperada: p.length ? r((esperados / p.length) * 100, 1) : null,
     registros_en_peligro: peligro.length,
     estudiantes_en_peligro: new Set(peligro.map((f) => f.cedula)).size,
+    alertas_interciclo: g.filter((f) => f.alerta_interciclo).length,
+    estudiantes_alerta_interciclo: new Set(g.filter((f) => f.alerta_interciclo).map((f) => f.cedula)).size,
     por_categoria: Object.fromEntries(CATEGORIAS.slice(0, -1).map((c) => [c, g.filter((f) => f.categoria === c).length])),
   };
 }

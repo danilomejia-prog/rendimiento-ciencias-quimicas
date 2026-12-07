@@ -1,16 +1,29 @@
 // Piezas compartidas por las vistas: encabezado, estados vacío, de carga y de error.
 import { html } from "../dom.js";
 
+// Carrera activa: la fija main.js; los enlaces y los estados vacíos la usan.
+const base = { slug: "", nombre: "" };
+export function fijarBase(slug, nombre) { base.slug = slug; base.nombre = nombre; }
+export const nombreBase = () => base.nombre;
+// enlace("estudiante", "id=123") -> "#/ambiental/estudiante?id=123"
+export const enlace = (ruta, qs = "") => `#/${base.slug}/${ruta}${qs ? "?" + qs : ""}`;
+
 export function cabecera(titulo, texto = "") {
   return html`<header class="vista__cab"><h1>${titulo}</h1>${texto ? html`<p class="lead">${texto}</p>` : ""}</header>`;
 }
 
-export function bloqueVacio(titulo, texto, accion = { href: "#/cargar", texto: "Cargar notas" }) {
+export function bloqueVacio(titulo, texto, accion = null) {
+  const a = accion ?? { href: enlace("cargar"), texto: "Cargar notas" };
   return html`<div class="vacio" role="status">
     <h2>${titulo}</h2>
     <p>${texto}</p>
-    <a class="btn btn--primary" href="${accion.href}">${accion.texto}</a>
+    <a class="btn btn--primary" href="${a.href}">${a.texto}</a>
   </div>`;
+}
+
+// Estado vacío de una carrera sin ningún periodo guardado.
+export function bloqueSinNotas(texto) {
+  return bloqueVacio(`Aún no hay notas de ${base.nombre}`, texto, { href: enlace("cargar"), texto: `Cargar notas de ${base.nombre}` });
 }
 
 export function bloqueError(titulo, detalle, accionTexto = "Volver a intentar") {
@@ -32,8 +45,10 @@ export function esqueletoVista() {
   </div>`;
 }
 
-export function cifra(etiqueta, valor, nota = "", grande = false) {
-  return html`<div class="cifra${grande ? " cifra--lider" : ""}"><dt>${etiqueta}</dt><dd><span class="medido cifra__valor">${valor}</span>${nota ? html`<span class="cifra__nota">${nota}</span>` : ""}</dd></div>`;
+// ancho: true o "lider" ocupa dos columnas; "dos" y "tres" ocupan ese ancho en la rejilla de seis.
+export function cifra(etiqueta, valor, nota = "", ancho = false) {
+  const clase = ancho === true || ancho === "lider" ? " cifra--lider" : ancho ? ` cifra--${ancho}` : "";
+  return html`<div class="cifra${clase}"><dt>${etiqueta}</dt><dd><span class="medido cifra__valor">${valor}</span>${nota ? html`<span class="cifra__nota">${nota}</span>` : ""}</dd></div>`;
 }
 
 // Encabezado de columna ordenable (botón dentro del th).

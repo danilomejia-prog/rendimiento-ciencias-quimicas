@@ -1,6 +1,8 @@
-# Rendimiento Ingeniería Ambiental (versión web)
+# Rendimiento académico, Facultad de Ciencias Químicas (versión web)
 
 Aplicación estática (HTML, CSS y módulos ES, sin build ni backend) para cargar notas exportadas de NOVA (PDF o CSV), ver estadísticas y proyectar quién aprueba o pierde.
+
+Al abrir la aplicación se elige la carrera (Ingeniería Ambiental, Química, Industrial o Bioquímica y Farmacia). Las rutas son `#/inicio` y `#/<carrera>/<vista>`, con los slugs `ambiental`, `quimica`, `industrial` y `bioquimica`. Cada registro guarda su carrera, que se asigna desde el programa de NOVA (`js/carreras.js`); los datos antiguos sin carrera se derivan del programa. Incluye la regla del interciclo: con 27 puntos o menos de 45 (Aprovechamiento I más Examen Interciclo) la categoría sube como mínimo a Riesgo alto; se ajusta en Modelo.
 
 ## Privacidad
 
@@ -23,4 +25,5 @@ Publica la carpeta `web/` como raíz (incluye `.nojekyll`).
 - `index.html`, `app.css` (sobre `tokens.css` y `base.css`)
 - `js/proyeccion.js`: modelo de proyección. `js/lectores/`: PDF, CSV y normalización.
 - `js/almacen.js`: IndexedDB, respaldo JSON y preferencias. `js/graficos.js`: SVG a mano. `js/vistas/`: una por pestaña.
+- `js/carreras.js`: lista de carreras y asignación desde el programa. `assets/`: logo de la facultad.
 - `plantilla.csv`: plantilla simple vacía.

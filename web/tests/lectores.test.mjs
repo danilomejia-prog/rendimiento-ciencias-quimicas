@@ -121,3 +121,40 @@ test("respaldo: ida y vuelta y rechazo de archivos ajenos", () => {
   assert.throws(() => leerRespaldo('{"x":1}'), /respaldo/);
   assert.throws(() => leerRespaldo("no json"), /JSON/);
 });
+
+// ---------------------------------------------------------------- carreras
+import { carreraDePrograma, carreraDeRegistro, CARRERAS, esSlug } from "../js/carreras.js";
+import { asegurarCarrera } from "../js/almacen.js";
+
+test("carrera: se asigna desde el programa, con el orden que evita confundir Bioquímica con Química", () => {
+  assert.equal(carreraDePrograma("Ingeniería Ambiental"), "ambiental");
+  assert.equal(carreraDePrograma("65CQPIAMB01 - Ingeniería Ambiental"), "ambiental");
+  assert.equal(carreraDePrograma("INGENIERIA QUIMICA"), "quimica");
+  assert.equal(carreraDePrograma("Ingeniería Química"), "quimica");
+  assert.equal(carreraDePrograma("Ingeniería Industrial"), "industrial");
+  assert.equal(carreraDePrograma("Bioquímica y Farmacia"), "bioquimica");
+  assert.equal(carreraDePrograma("BIOQUIMICA Y FARMACIA"), "bioquimica");
+  assert.equal(carreraDePrograma("Química Farmacéutica"), "quimica");
+  assert.equal(carreraDePrograma("Facultad de Farmacia"), "bioquimica");
+  assert.equal(carreraDePrograma("Medicina"), "");
+  assert.equal(carreraDePrograma(""), "");
+  assert.equal(carreraDePrograma(undefined), "");
+});
+
+test("carrera: lista, registros sin campo y datos antiguos", () => {
+  assert.deepEqual(CARRERAS.map((c) => c.slug), ["ambiental", "quimica", "industrial", "bioquimica"]);
+  assert.ok(esSlug("quimica") && !esSlug("otra") && !esSlug(""));
+  assert.equal(carreraDeRegistro({ programa: "Ingeniería Química" }), "quimica");
+  assert.equal(carreraDeRegistro({ programa: "Otro programa" }, "industrial"), "industrial");
+  assert.equal(carreraDeRegistro({ carrera: "bioquimica", programa: "Ingeniería Química" }), "bioquimica");
+  // Datos guardados antes de las carreras: sin campo, se deriva del programa; sin programa, Ambiental.
+  const r = asegurarCarrera([{ programa: "Ingeniería Industrial" }, { programa: "" }, { programa: "x", carrera: "quimica" }]);
+  assert.deepEqual(r.map((x) => x.carrera), ["industrial", "ambiental", "quimica"]);
+});
+
+test("respaldo: conserva la carrera y deriva la de respaldos antiguos", () => {
+  const base = { periodo: "209901", programa: "Ingeniería Química", curso_id: "X", curso: "C", nrc: "1", grupo: "G1", calificable: true, docente: "D", cedula: "9000000001", estudiante: "A", codigo: "C1", AI: 50, EI: null, AII: null, EF: null, nota_reportada: null, estado: "" };
+  const txt = JSON.stringify({ formato: "rendimiento-ambiental", version: 1, periodos: [{ id: "209901", tipo: "actual", registros: [base, { ...base, cedula: "9000000002", carrera: "industrial" }] }], parametros: null });
+  const { periodos } = leerRespaldo(txt);
+  assert.deepEqual(periodos[0].registros.map((r) => r.carrera), ["quimica", "industrial"]);
+});

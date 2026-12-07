@@ -15,6 +15,7 @@ const CAMPOS = [
   { id: "corte_bajo", ruta: ["corte_bajo"], etiqueta: "Corte de bajo riesgo", ayuda: "Probabilidad desde la cual el riesgo es bajo.", min: 0, max: 1, paso: 0.05 },
   { id: "corte_moderado", ruta: ["corte_moderado"], etiqueta: "Corte de riesgo moderado", ayuda: "Desde esta probabilidad el riesgo es moderado.", min: 0, max: 1, paso: 0.05 },
   { id: "corte_alto", ruta: ["corte_alto"], etiqueta: "Corte de riesgo alto", ayuda: "Por debajo de esta probabilidad el caso es crítico.", min: 0, max: 1, paso: 0.05 },
+  { id: "umbral_interciclo", ruta: ["umbral_interciclo"], etiqueta: "Puntos al interciclo que activan la alerta (de 45)", ayuda: "Con esta cantidad de puntos o menos hay alerta.", min: 0, max: 45, paso: 0.5 },
 ];
 
 const leer = (par, ruta) => ruta.reduce((o, k) => o?.[k], par);
@@ -43,9 +44,13 @@ export function montar(raiz, ctx) {
       <section aria-labelledby="h-par">
         <h2 id="h-par">Parámetros</h2>
         <form class="form-modelo" data-form="par" novalidate>
+          <div class="campo campo--ancho-total">
+            <label class="check" for="m-regla"><input id="m-regla" name="regla_interciclo" type="checkbox"${par.regla_interciclo === false ? "" : " checked"} aria-describedby="m-regla-a">Aplicar la regla del interciclo</label>
+            <p class="campo__ayuda" id="m-regla-a">Sube a Riesgo alto, como mínimo, a quien llega al interciclo con pocos puntos.</p>
+          </div>
           ${CAMPOS.map((c) => html`<div class="campo">
             <label for="m-${c.id}">${c.etiqueta}</label>
-            <input id="m-${c.id}" name="${c.id}" type="number" inputmode="decimal" min="${c.min}" max="${c.max}" step="${c.paso}" value="${leer(par, c.ruta)}" aria-describedby="m-${c.id}-a" class="medido">
+            <input id="m-${c.id}" name="${c.id}" type="number" inputmode="decimal" min="${c.min}" max="${c.max}" step="${c.paso}" value="${leer(par, c.ruta)}"${c.id === "umbral_interciclo" && par.regla_interciclo === false ? " disabled" : ""} aria-describedby="m-${c.id}-a" class="medido">
             <p class="campo__ayuda" id="m-${c.id}-a">${c.ayuda}</p>
           </div>`)}
         </form>
@@ -86,6 +91,7 @@ export function montar(raiz, ctx) {
         <li>Cada nota pendiente se estima acercando al estudiante al promedio del curso: un aprovechamiento con sus aprovechamientos, un examen con sus exámenes. El valor k fija cuánto pesa su historial.</li>
         <li>La incertidumbre sale de cuánto varían las notas en el curso y de rho, que mide qué tanto las notas pendientes se mueven juntas.</li>
         <li>La probabilidad de aprobar es la parte de ese rango de posibles resultados que llega al umbral, sin pasar del máximo alcanzable.</li>
+        <li>La categoría sale de esa probabilidad y de la regla del interciclo: si el estudiante tiene pocos puntos en las dos primeras notas, sube a Riesgo alto aunque su probabilidad parezca buena.</li>
         <li>Para un curso se suman las probabilidades de todos sus estudiantes: de ahí salen los aprobados esperados y el intervalo de 90 %.</li>
       </ol>
       <h3>Qué significa cada categoría</h3>
@@ -97,7 +103,7 @@ export function montar(raiz, ctx) {
             <tr><th scope="row">${chipCategoria("Aprobado asegurado")}</th><td>Con lo registrado ya llegó al umbral de <span class="medido">${n(par.umbral, 0)}</span>.</td></tr>
             <tr><th scope="row">${chipCategoria("Bajo riesgo")}</th><td>Probabilidad de aprobar desde <span class="medido">${pct(par.corte_bajo * 100, 0)}</span>.</td></tr>
             <tr><th scope="row">${chipCategoria("Riesgo moderado")}</th><td>Probabilidad desde <span class="medido">${pct(par.corte_moderado * 100, 0)}</span> y menor que la de bajo riesgo.</td></tr>
-            <tr><th scope="row">${chipCategoria("Riesgo alto")}</th><td>Probabilidad desde <span class="medido">${pct(par.corte_alto * 100, 0)}</span> y menor que la de riesgo moderado.</td></tr>
+            <tr><th scope="row">${chipCategoria("Riesgo alto")}</th><td>Probabilidad desde <span class="medido">${pct(par.corte_alto * 100, 0)}</span> y menor que la de riesgo moderado.${par.regla_interciclo === false ? "" : html` También quien tiene <span class="medido">${n(par.umbral_interciclo, 0)}</span> puntos o menos de 45 al interciclo, aunque su probabilidad sea mayor.`}</td></tr>
             <tr><th scope="row">${chipCategoria("Crítico")}</th><td>Probabilidad menor que <span class="medido">${pct(par.corte_alto * 100, 0)}</span>, pero todavía posible.</td></tr>
             <tr><th scope="row">${chipCategoria("Sin posibilidad")}</th><td>Ni con <span class="medido">100</span> en todo lo pendiente alcanza el umbral.</td></tr>
             <tr><th scope="row">${chipCategoria("Sin notas")}</th><td>El estudiante no tiene ninguna nota de lo registrado, así que no se proyecta.</td></tr>
@@ -105,6 +111,8 @@ export function montar(raiz, ctx) {
         </table>
       </div>
       <p class="ayuda">En peligro cuentan las categorías Sin posibilidad, Crítico y Riesgo alto.</p>
+      <h3>Regla del interciclo</h3>
+      <p>La facultad considera que quien suma <span class="medido">${n(par.umbral_interciclo, 0)}</span> puntos o menos de 45 al interciclo, entre el Aprovechamiento I (25) y el Examen Interciclo (20), tiene más riesgo de perder. ${par.regla_interciclo === false ? "Ahora la regla está desactivada: las categorías salen solo de la probabilidad." : "Con la regla activa, esa persona queda como mínimo en Riesgo alto, aunque el cálculo de probabilidad le dé mejor. Nunca baja a quien ya está en una categoría peor."} Solo se aplica mientras el curso está en esa etapa: con las dos notas registradas y sin el examen final.</p>
     </section>
   `);
 
@@ -121,6 +129,8 @@ export function montar(raiz, ctx) {
   const revisar = (soloCampo) => {
     const nuevo = structuredClone(ctx.estado.par);
     const errores = {};
+    nuevo.regla_interciclo = $("#m-regla", form).checked;
+    $("#m-umbral_interciclo", form).disabled = !nuevo.regla_interciclo;
     for (const c of CAMPOS) {
       const inp = $(`#m-${c.id}`, form);
       if (inp.value.trim() === "") { errores[c.id] = "Escribe un número."; continue; }
@@ -139,6 +149,12 @@ export function montar(raiz, ctx) {
   form.addEventListener("blur", (ev) => { if (ev.target.name) { tocados.add(ev.target.name); revisar(ev.target.name); } }, true);
   form.addEventListener("input", (ev) => { if (tocados.has(ev.target.name)) revisar(ev.target.name); else revisar(null); });
   form.addEventListener("submit", (ev) => ev.preventDefault());
+  // El texto explicativo depende de la casilla: se vuelve a pintar y el foco vuelve a ella.
+  $("#m-regla", form).addEventListener("change", () => {
+    revisar(null);
+    ctx.refrescar();
+    document.querySelector("#m-regla")?.focus();
+  });
 
   raiz.addEventListener("click", async (ev) => {
     const acc = ev.target.closest("[data-accion]")?.dataset.accion;

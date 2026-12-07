@@ -1,8 +1,8 @@
 // Estudiante: búsqueda, materias con su proyección y simulador de notas pendientes.
 import { html, poner, $, $$ } from "../dom.js";
 import { n, pct, prob } from "../formato.js";
-import { barraLectura, chipCategoria, ejeLectura } from "../graficos.js";
-import { bloqueVacio, cabecera } from "./comunes.js";
+import { barraLectura, celdaInterciclo, chipCategoria, ejeLectura } from "../graficos.js";
+import { bloqueSinNotas, bloqueVacio, cabecera, enlace } from "./comunes.js";
 import { COMPONENTES, EN_PELIGRO, simularEstudiante } from "../proyeccion.js";
 
 const norm = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -10,10 +10,11 @@ const norm = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toL
 export function montar(raiz, ctx) {
   const d = ctx.datos();
   if (!d || !d.g.registros) {
-    poner(raiz, html`${cabecera("Estudiante")}${bloqueVacio("Aún no hay estudiantes", "Carga las notas de un periodo para buscar a un estudiante y simular sus notas pendientes.")}`);
+    poner(raiz, html`${cabecera("Estudiante")}${!d ? bloqueSinNotas("Carga las notas de un periodo para buscar a un estudiante y simular sus notas pendientes.") : bloqueVacio("Aún no hay estudiantes", "Carga las notas de un periodo para buscar a un estudiante y simular sus notas pendientes.")}`);
     return;
   }
-  const umbral = ctx.estado.par.umbral;
+  const par = ctx.estado.par;
+  const umbral = par.umbral;
   const personas = [...new Map(d.proy.map((f) => [f.cedula, { cedula: f.cedula, estudiante: f.estudiante, codigo: f.codigo }])).values()]
     .sort((a, b) => a.estudiante.localeCompare(b.estudiante, "es"));
   const id = ctx.param("id", "");
@@ -38,7 +39,7 @@ export function montar(raiz, ctx) {
       return;
     }
     poner(reg, html`<p class="resultado">${n(hallados.length, 0)} ${hallados.length === 1 ? "coincidencia" : "coincidencias"}${hallados.length > 12 ? ", se muestran 12" : ""}.</p>
-      <ul class="resultados">${hallados.slice(0, 12).map((p) => html`<li><a href="#/estudiante?id=${p.cedula}&q=${encodeURIComponent(ctx.param("q", ""))}"${p.cedula === id ? ' aria-current="true"' : ""}>${p.estudiante}</a><span class="medido">${p.cedula}</span></li>`)}</ul>`);
+      <ul class="resultados">${hallados.slice(0, 12).map((p) => html`<li><a href="${enlace("estudiante", "id=" + p.cedula + "&q=" + encodeURIComponent(ctx.param("q", "")))}"${p.cedula === id ? ' aria-current="true"' : ""}>${p.estudiante}</a><span class="medido">${p.cedula}</span></li>`)}</ul>`);
   };
 
   const pintarFicha = () => {
@@ -67,15 +68,16 @@ export function montar(raiz, ctx) {
         <div class="tabla-marco" tabindex="0" role="region" aria-label="Materias del estudiante, se desplaza horizontalmente">
           <table class="tabla tabla--firma tabla--est-materias">
             <caption class="visually-hidden">Materias del estudiante</caption>
-            <colgroup><col class="c-nombre"><col class="c-acum"><col class="c-lectura"><col class="c-necesita"><col class="c-cat"><col class="c-prob"></colgroup>
-            <thead><tr><th scope="col">Materia</th><th scope="col" class="num">Acumulado</th><th scope="col" class="th-lectura"><span class="visually-hidden">Lectura de 0 a 100</span>${ejeLectura(umbral)}</th><th scope="col" class="num">Necesita en lo que resta</th><th scope="col">Categoría</th><th scope="col" class="num">Probabilidad</th></tr></thead>
+            <colgroup><col class="c-nombre"><col class="c-acum"><col class="c-lectura"><col class="c-necesita"><col class="c-cat"><col class="c-prob"><col class="c-inter"></colgroup>
+            <thead><tr><th scope="col">Materia</th><th scope="col" class="num">Acumulado</th><th scope="col" class="th-lectura"><span class="visually-hidden">Lectura de 0 a 100</span>${ejeLectura(umbral)}</th><th scope="col" class="num">Necesita en lo que resta</th><th scope="col">Categoría</th><th scope="col" class="num">Probabilidad</th><th scope="col" class="num">Interciclo</th></tr></thead>
             <tbody>${filas.map((f) => html`<tr>
               <th scope="row" class="td-nombre">${f.curso}<span class="sub">NRC <span class="medido">${f.nrc}</span>, grupo ${f.grupo}</span></th>
               <td class="num medido td-acum">${f.categoria === "Sin notas" ? "sin notas" : n(f.acumulado, 1)}</td>
               <td class="td-lectura">${barraLectura(f, umbral)}</td>
               <td class="num medido">${f.categoria === "Sin notas" ? "sin dato" : f.necesita_pct_restante === null ? "sin dato" : f.necesita_puntos === 0 ? "ya alcanzó" : pct(f.necesita_pct_restante)}</td>
               <td>${chipCategoria(f.categoria)}</td>
-              <td class="num medido td-prob">${f.categoria === "Sin notas" ? "sin dato" : prob(f.prob_aprobar)}</td></tr>`)}</tbody>
+              <td class="num medido td-prob">${f.categoria === "Sin notas" ? "sin dato" : prob(f.prob_aprobar)}</td>
+              <td class="num td-inter">${celdaInterciclo(f, par)}</td></tr>`)}</tbody>
           </table>
         </div>
       </section>
@@ -83,7 +85,7 @@ export function montar(raiz, ctx) {
       <section class="seccion" aria-labelledby="h-sim">
         <h2 id="h-sim">Simulador por materia</h2>
         <p class="ayuda">Mueve cada control para probar una nota en lo que falta. Parte de la nota que se espera para ese estudiante.</p>
-        <div class="simuladores">${filas.filter((f) => f.categoria !== "Sin notas").map((f, i) => simulador(f, i, umbral))}</div>
+        <div class="simuladores">${filas.filter((f) => f.categoria !== "Sin notas").map((f, i) => simulador(f, i, umbral, par))}</div>
       </section>`);
 
     $$("[data-sim]", reg).forEach((form) => {
@@ -115,7 +117,7 @@ export function montar(raiz, ctx) {
   pintarFicha();
 }
 
-function simulador(f, i, umbral) {
+function simulador(f, i, umbral, par) {
   const pend = f.componentes_pendientes;
   const peligro = EN_PELIGRO.has(f.categoria);
   const necesita = f.necesita_puntos === 0
@@ -127,6 +129,7 @@ function simulador(f, i, umbral) {
       ${chipCategoria(f.categoria)}
     </div>
     <p class="ayuda">${necesita} Acumulado <span class="medido">${n(f.acumulado, 1)}</span>, proyección <span class="medido">${n(f.proyeccion, 1)}</span>, probabilidad <span class="medido">${prob(f.prob_aprobar)}</span>.</p>
+    ${f.alerta_interciclo ? html`<p class="ayuda">Lleva <span class="medido">${n(f.puntos_interciclo, 1)}</span> de 45 al interciclo, en la zona de alerta de la facultad (${n(par.umbral_interciclo, 0)} o menos). Por eso su categoría es como mínimo Riesgo alto.</p>` : ""}
     ${pend.length ? html`<div class="simulador__controles">${pend.map((c) => {
       const comp = COMPONENTES.find((x) => x.key === c);
       const ini = Math.round(f.esperado?.[c] ?? 60);

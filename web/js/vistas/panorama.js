@@ -2,7 +2,7 @@
 import { html, ordenar, poner, $, $$ } from "../dom.js";
 import { n, pct, prob } from "../formato.js";
 import { CATEGORIAS_ORDEN, barraApilada, barrasAprobados, chipCategoria, claseCat, dispersion, histograma, montarGrafico } from "../graficos.js";
-import { bloqueVacio, cabecera, cifra, siguienteOrden, thOrden } from "./comunes.js";
+import { bloqueSinNotas, bloqueVacio, cabecera, cifra, enlace, siguienteOrden, thOrden } from "./comunes.js";
 
 const CLAVES = {
   curso: (r) => r.curso,
@@ -16,11 +16,12 @@ export function montar(raiz, ctx) {
   const d = ctx.datos();
   const p = ctx.periodo();
   if (!d || !d.g.registros) {
-    poner(raiz, html`${cabecera("Panorama")}${bloqueVacio("Sin registros con notas en este periodo", "Cuando haya notas cargadas verás aquí cuántos estudiantes aprobarían y quiénes están en peligro.")}`);
+    poner(raiz, html`${cabecera("Panorama")}${!d ? bloqueSinNotas("Cuando haya notas cargadas verás aquí cuántos estudiantes aprobarían y quiénes están en peligro.") : bloqueVacio("Sin registros con notas en este periodo", "Cuando haya notas cargadas verás aquí cuántos estudiantes aprobarían y quiénes están en peligro.")}`);
     return;
   }
   const { g, rc, esc, proy } = d;
-  const umbral = ctx.estado.par.umbral;
+  const par = ctx.estado.par;
+  const umbral = par.umbral;
   const rend = proy.filter((f) => f.categoria !== "Sin notas" && f.rendimiento_actual !== null).map((f) => f.rendimiento_actual);
   const puntos = proy.filter((f) => f.categoria !== "Sin notas" && typeof f.AI === "number" && typeof f.EI === "number");
   const tipo = p.tipo === "historico" ? "histórico" : "actual";
@@ -31,8 +32,11 @@ export function montar(raiz, ctx) {
       ${cifra("Estudiantes", n(g.estudiantes, 0))}
       ${cifra("Cursos", n(g.cursos, 0))}
       ${cifra("Aprobaciones esperadas", n(g.aprobaciones_esperadas, 0), `Intervalo de 90 %: ${n(g.aprobaciones_min_90, 0)} a ${n(g.aprobaciones_max_90, 0)} de ${n(g.registros, 0)} registros`, true)}
-      ${cifra("Tasa esperada", pct(g.tasa_aprobacion_esperada))}
-      ${cifra("Estudiantes en peligro", n(g.estudiantes_en_peligro, 0), `${n(g.registros_en_peligro, 0)} registros`)}
+      ${cifra("Tasa esperada", pct(g.tasa_aprobacion_esperada), "", "dos")}
+      ${cifra("Estudiantes en peligro", n(g.estudiantes_en_peligro, 0), `${n(g.registros_en_peligro, 0)} registros`, "tres")}
+      ${par.regla_interciclo === false
+        ? cifra("Regla del interciclo", "Desactivada", "Se activa en la pestaña Modelo.", "tres")
+        : cifra(`Con ${n(par.umbral_interciclo, 0)} o menos al interciclo`, n(g.estudiantes_alerta_interciclo, 0), `estudiantes, ${n(g.alertas_interciclo, 0)} registros. Puntos de 45 entre Aprovechamiento I y Examen Interciclo.`, "tres")}
     </dl>
 
     <div class="rejilla-2">
@@ -101,7 +105,7 @@ export function montar(raiz, ctx) {
           ${thOrden("Promedio actual", "prom", orden, dir, "num")}
         </tr></thead>
         <tbody>${filas.map((r) => html`<tr class="fila-enlace">
-          <th scope="row"><a class="enlace-fila" href="#/cursos?nrc=${r.nrc}">${r.curso}</a><span class="sub">NRC <span class="medido">${r.nrc}</span>, grupo ${r.grupo}. ${r.docente}</span></th>
+          <th scope="row"><a class="enlace-fila" href="${enlace("cursos", "nrc=" + r.nrc)}">${r.curso}</a><span class="sub">NRC <span class="medido">${r.nrc}</span>, grupo ${r.grupo}. ${r.docente}</span></th>
           <td class="num medido">${n(r.n, 0)}</td>
           <td class="num medido">${pct(r.tasa_aprobacion_esperada)}</td>
           <td class="num medido">${n(r.aprobados_min_90, 0)} a ${n(r.aprobados_max_90, 0)} de ${n(r.n, 0)}</td>

@@ -2,6 +2,7 @@
 import { html, poner, $, $$, esc } from "../dom.js";
 import { descargar, fechaHora, n } from "../formato.js";
 import { bloqueVacio, cabecera } from "./comunes.js";
+import { CARRERAS, carreraDePrograma, nombreCarrera } from "../carreras.js";
 import { leerArchivo } from "../lectores/index.js";
 import { plantillaCsv } from "../lectores/csv.js";
 import { COMP, claveRegistro, deduplicar, resumenCursosLectura } from "../lectores/normalizar.js";
@@ -24,8 +25,9 @@ function mensajeError(e) {
 }
 
 export function montar(raiz, ctx) {
+  const activa = ctx.carrera();
   poner(raiz, html`
-    ${cabecera("Cargar", "Los archivos se leen aquí, en tu navegador. Nada se envía a ningún servidor.")}
+    ${cabecera("Cargar", `Notas de ${activa.nombre}. Los archivos se leen aquí, en tu navegador. Nada se envía a ningún servidor.`)}
 
     <section class="seccion" aria-labelledby="h-arch">
       <h2 id="h-arch">Archivos de NOVA</h2>
@@ -42,6 +44,7 @@ export function montar(raiz, ctx) {
     <section class="seccion" aria-labelledby="h-per">
       <h2 id="h-per">Periodos guardados</h2>
       <p class="mensaje" role="status" aria-live="polite" data-msg="periodos"></p>
+      <div data-region="ir"></div>
       <div data-region="periodos"></div>
     </section>
 
@@ -53,12 +56,13 @@ export function montar(raiz, ctx) {
 
     <section class="seccion" aria-labelledby="h-resp">
       <h2 id="h-resp">Plantilla y respaldo</h2>
-      <p class="ayuda">El respaldo es un archivo JSON con todos los periodos y los parámetros del modelo. Guárdalo en un lugar privado: contiene cédulas y notas.</p>
+      <p class="ayuda">El respaldo es un archivo JSON con los periodos de todas las carreras y los parámetros del modelo. Guárdalo en un lugar privado: contiene cédulas y notas.</p>
       <div class="acciones">
         <button class="btn" type="button" data-accion="plantilla">Descargar plantilla CSV</button>
         <button class="btn" type="button" data-accion="exportar">Exportar respaldo</button>
         <label class="btn btn--archivo" for="importar">Importar respaldo</label>
         <input id="importar" class="input-oculto" type="file" accept=".json,application/json">
+        <button class="btn" type="button" data-accion="borrar-carrera">Borrar notas de esta carrera</button>
         <button class="btn" type="button" data-accion="borrar-todo">Borrar todo</button>
       </div>
       <p class="mensaje" role="status" aria-live="polite" data-msg="respaldo"></p>
@@ -81,6 +85,17 @@ export function montar(raiz, ctx) {
     const periodos = [...new Set(todos.map((r) => r.periodo))];
     const cursos = resumenCursosLectura(todos);
     const leyendo = lecturas.some((l) => l.estado === "leyendo");
+    const conteo = new Map(CARRERAS.map((c) => [c.slug, 0]));
+    let sinPrograma = 0;
+    for (const r of todos) { const c = carreraDePrograma(r.programa); if (c) conteo.set(c, conteo.get(c) + 1); else sinPrograma++; }
+    const ajenas = CARRERAS.filter((c) => c.slug !== activa.slug && conteo.get(c.slug) > 0);
+    const propias = conteo.get(activa.slug) + sinPrograma;
+    const avisosCarrera = [
+      ...ajenas.map((c) => (propias === 0 && ajenas.length === 1
+        ? `Este archivo es de ${c.nombre}: se guardará en esa carrera.`
+        : `Filas de ${c.nombre}: ${n(conteo.get(c.slug), 0)}. Se guardarán en esa carrera.`)),
+      ...(sinPrograma ? [`Filas con un programa que no corresponde a ninguna carrera: ${n(sinPrograma, 0)}. Se asignan a ${activa.nombre}.`] : []),
+    ];
     poner(reg, html`
       <h3>Vista previa</h3>
       <div class="tabla-marco" tabindex="0" role="region" aria-label="Archivos leídos, se desplaza horizontalmente">
@@ -99,6 +114,17 @@ export function montar(raiz, ctx) {
       ${avisos.length ? html`<details class="avisos" open><summary>${n(avisos.length, 0)} ${avisos.length === 1 ? "aviso" : "avisos"} de la lectura</summary><ul>${avisos.slice(0, 40).map((a) => html`<li>${a}</li>`)}</ul>${avisos.length > 40 ? html`<p class="ayuda">Hay ${n(avisos.length - 40, 0)} avisos más.</p>` : ""}</details>` : ""}
       ${todos.length ? html`
         <p class="resumen-previa">Total: <span class="medido">${n(todos.length, 0)}</span> filas, <span class="medido">${n(cursos.length, 0)}</span> cursos, <span class="medido">${n(cursos.filter((c) => c.calificable).length, 0)}</span> calificables. ${periodos.length === 1 ? html`Periodo <span class="medido">${periodos[0] || "sin nombre"}</span>.` : html`Periodos: ${periodos.join(", ")}.`}</p>
+        <div class="por-carrera" role="status">
+          <table class="tabla tabla--chica tabla--carreras">
+            <caption class="visually-hidden">Filas leídas por carrera</caption>
+            <thead><tr><th scope="col">Carrera</th><th scope="col" class="num">Filas</th><th scope="col">Se guardan en</th></tr></thead>
+            <tbody>${CARRERAS.filter((c) => conteo.get(c.slug) > 0 || (c.slug === activa.slug && sinPrograma > 0)).map((c) => html`<tr>
+              <th scope="row">${c.nombre}</th>
+              <td class="num medido">${n(conteo.get(c.slug) + (c.slug === activa.slug ? sinPrograma : 0), 0)}</td>
+              <td>${c.slug === activa.slug ? "La carrera activa" : "Esa carrera"}</td></tr>`)}</tbody>
+          </table>
+          ${avisosCarrera.map((a) => html`<p class="aviso-carrera">${a}</p>`)}
+        </div>
         <details class="avisos"><summary>Ver los ${n(cursos.length, 0)} cursos</summary>
           <div class="tabla-marco" tabindex="0" role="region" aria-label="Cursos leídos, se desplaza horizontalmente"><table class="tabla tabla--chica">
             <caption class="visually-hidden">Cursos leídos</caption>
@@ -146,13 +172,13 @@ export function montar(raiz, ctx) {
     const ps = ctx.estado.periodos;
     if (ctx.estado.cargando) { reg.innerHTML = '<div class="esq-tabla" aria-busy="true"><span class="esq esq--fila"></span><span class="esq esq--fila"></span></div>'; return; }
     if (!ps.length) {
-      poner(reg, html`<div class="vacio vacio--tabla" role="status"><h3>Aún no hay notas cargadas</h3><p>Suelta un PDF o CSV arriba, revisa la vista previa y guárdalo para ver estadísticas y proyecciones.</p><button class="btn" type="button" data-accion="elegir">Elegir archivos</button></div>`);
+      poner(reg, html`<div class="vacio vacio--tabla" role="status"><h3>Aún no hay notas de ${activa.nombre}</h3><p>Suelta un PDF o CSV arriba, revisa la vista previa y guárdalo para ver estadísticas y proyecciones.</p><button class="btn" type="button" data-accion="elegir">Elegir archivos</button></div>`);
       return;
     }
     poner(reg, html`${modo.persistente ? "" : html`<p class="mensaje es-error" role="alert">Este navegador no permite guardar de forma permanente (${modo.error}). Los datos se conservan solo mientras esta pestaña siga abierta. Exporta un respaldo antes de cerrarla.</p>`}
-      <div class="tabla-marco" tabindex="0" role="region" aria-label="Periodos guardados, se desplaza horizontalmente">
+      <div class="tabla-marco" tabindex="0" role="region" aria-label="Periodos guardados de la carrera, se desplaza horizontalmente">
         <table class="tabla">
-          <caption class="visually-hidden">Periodos guardados en este navegador</caption>
+          <caption class="visually-hidden">Periodos guardados de ${activa.nombre} en este navegador</caption>
           <thead><tr><th scope="col">Periodo</th><th scope="col">Tipo</th><th scope="col" class="num">Registros</th><th scope="col" class="num">Cursos</th><th scope="col" class="num">Estudiantes</th><th scope="col">Guardado</th><th scope="col"><span class="visually-hidden">Acciones</span></th></tr></thead>
           <tbody>${ps.map((p) => html`<tr>
             <th scope="row">${p.id}${p.id === ctx.estado.periodoId ? html`<span class="sub">En uso</span>` : ""}</th>
@@ -223,12 +249,11 @@ export function montar(raiz, ctx) {
       cargarManual(p, t.value);
       pintarManual();
     } else if (t.dataset?.tipo) {
-      const p = ctx.estado.periodos.find((x) => x.id === t.dataset.tipo);
+      const p = ctx.periodoCompleto(t.dataset.tipo);
       if (p) {
-        const g = await guardarPeriodo({ ...p, tipo: t.value });
-        Object.assign(p, g);
-        msg("periodos", `El periodo ${p.id} ahora es ${etiquetaTipo(p.tipo).toLowerCase()}.`);
-        ctx.actualizarCabecera();
+        await guardarPeriodo({ ...p, tipo: t.value });
+        await ctx.recargarPeriodos();
+        msg("periodos", `El periodo ${p.id} ahora es ${etiquetaTipo(t.value).toLowerCase()}, para todas las carreras.`);
       }
     } else if (t.id === "importar") {
       const f = t.files[0];
@@ -257,12 +282,19 @@ export function montar(raiz, ctx) {
       const todos = deduplicar(listas.flatMap((l) => l.res.registros));
       if (!todos.length) return;
       const porPeriodo = new Map();
-      for (const r of todos) { if (!porPeriodo.has(r.periodo)) porPeriodo.set(r.periodo, []); porPeriodo.get(r.periodo).push(r); }
+      const porCarrera = new Map();
+      for (const r0 of todos) {
+        const carrera = carreraDePrograma(r0.programa) || activa.slug;
+        const r = { ...r0, carrera };
+        if (!porPeriodo.has(r.periodo)) porPeriodo.set(r.periodo, []);
+        porPeriodo.get(r.periodo).push(r);
+        porCarrera.set(carrera, (porCarrera.get(carrera) ?? 0) + 1);
+      }
       let total = 0;
       let primero = null;
       try {
         for (const [id, regs] of porPeriodo) {
-          const previo = ctx.estado.periodos.find((p) => p.id === id);
+          const previo = ctx.periodoCompleto(id);
           const fusion = fusionar(previo?.registros ?? [], regs);
           await guardarPeriodo({ id, tipo: tipoGuardar, registros: fusion });
           total += regs.length;
@@ -277,7 +309,10 @@ export function montar(raiz, ctx) {
       pintarPrevia();
       pintarPeriodos();
       pintarManual();
-      msg("periodos", `Guardado: ${n(total, 0)} registros en ${n(porPeriodo.size, 0)} ${porPeriodo.size === 1 ? "periodo" : "periodos"}. Ya puedes abrir el Panorama.`);
+      const otras = [...porCarrera.entries()].filter(([c]) => c !== activa.slug);
+      const aqui = porCarrera.get(activa.slug) ?? 0;
+      msg("periodos", `Guardado: ${n(total, 0)} registros en ${n(porPeriodo.size, 0)} ${porPeriodo.size === 1 ? "periodo" : "periodos"}.${aqui ? " Ya puedes abrir el Panorama." : ""}`);
+      poner($('[data-region="ir"]', raiz), otras.length ? html`<div class="acciones">${otras.map(([c, k]) => html`<a class="btn" href="#/${c}/panorama">Ir a ${nombreCarrera(c)}, ${n(k, 0)} registros</a>`)}</div>` : html``);
     } else if (form.dataset.form === "nuevo") {
       const ced = form.cedula.value.trim();
       const nom = form.estudiante.value.trim().replace(/\s+/g, " ").toUpperCase();
@@ -314,16 +349,25 @@ export function montar(raiz, ctx) {
       msg("respaldo", "Respaldo descargado. Contiene datos personales: guárdalo en un lugar privado.");
     } else if (acc === "borrar") {
       const id = b.dataset.id;
-      if (!(await ctx.confirmar("Borrar periodo", `Se borrarán de este navegador todas las notas del periodo ${id}. No se puede deshacer, salvo que tengas un respaldo.`, "Borrar periodo"))) return;
-      await borrarPeriodo(id);
+      if (!(await ctx.confirmar("Borrar periodo", `Se borrarán de este navegador las notas de ${activa.nombre} del periodo ${id}. Las de otras carreras no se tocan. No se puede deshacer, salvo que tengas un respaldo.`, "Borrar periodo"))) return;
+      await quitarCarrera(id);
       if (manual?.periodoId === id) manual = null;
       await ctx.recargarPeriodos();
       pintarPeriodos();
       pintarManual();
-      msg("periodos", `Periodo ${id} borrado.`);
+      msg("periodos", `Periodo ${id} borrado en ${activa.nombre}.`);
+    } else if (acc === "borrar-carrera") {
+      if (!ctx.estado.periodos.length) { msg("respaldo", `No hay notas de ${activa.nombre} que borrar.`, true); return; }
+      if (!(await ctx.confirmar("Borrar notas de esta carrera", `Se borrarán todas las notas de ${activa.nombre} guardadas en este navegador. Las otras carreras no se tocan. No se puede deshacer, salvo que tengas un respaldo.`, "Borrar notas"))) return;
+      for (const p of ctx.estado.periodos) await quitarCarrera(p.id);
+      manual = null;
+      await ctx.recargarPeriodos();
+      pintarPeriodos();
+      pintarManual();
+      msg("respaldo", `Se borraron las notas de ${activa.nombre}.`);
     } else if (acc === "borrar-todo") {
-      if (!ctx.estado.periodos.length) { msg("respaldo", "No hay nada que borrar.", true); return; }
-      if (!(await ctx.confirmar("Borrar todo", "Se borrarán todos los periodos guardados en este navegador. No se puede deshacer, salvo que tengas un respaldo.", "Borrar todo"))) return;
+      if (!ctx.estado.todos.length) { msg("respaldo", "No hay nada que borrar.", true); return; }
+      if (!(await ctx.confirmar("Borrar todo", "Se borrarán todos los periodos de todas las carreras guardados en este navegador. No se puede deshacer, salvo que tengas un respaldo.", "Borrar todo"))) return;
       await borrarTodo();
       manual = null;
       await ctx.recargarPeriodos();
@@ -331,7 +375,7 @@ export function montar(raiz, ctx) {
       pintarManual();
       msg("respaldo", "Se borraron todos los periodos.");
     } else if (acc === "guardar-manual") {
-      const p = ctx.periodo();
+      const p = ctx.periodoCompleto();
       if (!manual?.cambios.size) { msg("manual", "No hay cambios que guardar.", true); return; }
       if ($$('[aria-invalid="true"].entrada-nota', raiz).length) { msg("manual", "Corrige las notas marcadas: deben estar entre 0 y 100.", true); return; }
       const cambiadas = manual.filas.filter((f) => manual.cambios.has(claveRegistro(f)));
@@ -344,13 +388,24 @@ export function montar(raiz, ctx) {
     }
   });
 
+  // Quita de un periodo las notas de la carrera activa; si no queda nada, borra el periodo.
+  async function quitarCarrera(id) {
+    const full = ctx.periodoCompleto(id);
+    if (!full) return;
+    const resto = full.registros.filter((r) => r.carrera !== activa.slug);
+    if (resto.length) await guardarPeriodo({ ...full, registros: resto }); else await borrarPeriodo(id);
+  }
+
   async function importar(file) {
     try {
       const r = leerRespaldo(await file.text());
-      const choque = r.periodos.filter((p) => ctx.estado.periodos.some((x) => x.id === p.id)).length;
-      const aviso = choque ? ` ${n(choque, 0)} de ellos reemplazarán a los que ya tienes con el mismo nombre.` : "";
-      if (!(await ctx.confirmar("Importar respaldo", `Se importarán ${n(r.periodos.length, 0)} periodos.${aviso} Los parámetros del modelo también se reemplazan.`, "Importar"))) return;
-      for (const p of r.periodos) await guardarPeriodo(p);
+      const choque = r.periodos.filter((p) => ctx.estado.todos.some((x) => x.id === p.id)).length;
+      const aviso = choque ? ` ${n(choque, 0)} de ellos se combinan con los que ya tienes con el mismo nombre: la misma cédula y curso se reemplaza.` : "";
+      if (!(await ctx.confirmar("Importar respaldo", `Se importarán ${n(r.periodos.length, 0)} periodos de todas las carreras.${aviso} Los parámetros del modelo también se reemplazan.`, "Importar"))) return;
+      for (const p of r.periodos) {
+        const previo = ctx.periodoCompleto(p.id);
+        await guardarPeriodo(previo ? { ...p, registros: fusionar(previo.registros, p.registros) } : p);
+      }
       if (r.parametros) ctx.guardarPar({ ...parametrosPorDefecto(), ...r.parametros });
       await ctx.recargarPeriodos();
       pintarPeriodos();

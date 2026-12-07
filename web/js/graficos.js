@@ -21,6 +21,12 @@ export function chipCategoria(cat) {
   return html`<span class="chip chip--${claseCat(cat)}">${cat}</span>`;
 }
 
+// Puntos al interciclo (/45) y, si cae en la alerta de la facultad, la marca "≤ 27".
+export function celdaInterciclo(f, par) {
+  if (f.puntos_interciclo === null || f.puntos_interciclo === undefined) return html`<span class="tenue">no aplica</span>`;
+  return html`<span class="medido">${n(f.puntos_interciclo, 1)} de 45</span>${f.alerta_interciclo ? html` <span class="chip chip--alerta" title="Con ${n(par.umbral_interciclo, 0)} puntos o menos de 45 al interciclo hay más riesgo de perder">≤ ${n(par.umbral_interciclo, 0)}</span>` : ""}`;
+}
+
 const clip = (x, a, b) => Math.min(b, Math.max(a, x));
 
 // ---------------------------------------------------------------------------

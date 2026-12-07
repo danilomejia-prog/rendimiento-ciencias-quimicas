@@ -4,9 +4,9 @@ export const COMP = ["AI", "EI", "AII", "EF"];
 export const PESOS = { AI: 25, EI: 20, AII: 25, EF: 30 };
 export const COLUMNAS = [
   "periodo", "programa", "curso_id", "curso", "nrc", "grupo", "calificable", "docente",
-  "cedula", "estudiante", "codigo", "AI", "EI", "AII", "EF", "nota_reportada", "estado",
+  "cedula", "estudiante", "codigo", "AI", "EI", "AII", "EF", "nota_reportada", "estado", "carrera",
 ];
-const CAMPOS_TEXTO = ["periodo", "programa", "curso_id", "curso", "nrc", "grupo", "docente", "cedula", "estudiante", "codigo", "estado"];
+const CAMPOS_TEXTO = ["periodo", "programa", "curso_id", "curso", "nrc", "grupo", "docente", "cedula", "estudiante", "codigo", "estado", "carrera"];
 
 const esFinito = (v) => typeof v === "number" && Number.isFinite(v);
 

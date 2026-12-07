@@ -1,8 +1,8 @@
 // Cursos: la lectura de riesgo por estudiante (firma de la herramienta) y la distribución de aprobados.
 import { html, ordenar, poner, $ } from "../dom.js";
 import { n, pct, prob } from "../formato.js";
-import { barraLectura, barrasAprobados, chipCategoria, ejeLectura, leyendaLectura, montarGrafico } from "../graficos.js";
-import { bloqueVacio, cabecera, cifra, opciones, siguienteOrden, thOrden } from "./comunes.js";
+import { barraLectura, barrasAprobados, celdaInterciclo, chipCategoria, ejeLectura, leyendaLectura, montarGrafico } from "../graficos.js";
+import { bloqueSinNotas, bloqueVacio, cabecera, cifra, enlace, opciones, siguienteOrden, thOrden } from "./comunes.js";
 import { NOMBRE } from "../proyeccion.js";
 
 const CLAVES = {
@@ -14,11 +14,12 @@ const CLAVES = {
 export function montar(raiz, ctx) {
   const d = ctx.datos();
   if (!d || !d.rc.length) {
-    poner(raiz, html`${cabecera("Cursos")}${bloqueVacio("Aún no hay cursos con notas", "Carga un PDF o CSV del sistema académico para ver la lectura de riesgo de cada estudiante.")}`);
+    poner(raiz, html`${cabecera("Cursos")}${!d ? bloqueSinNotas("Carga un PDF o CSV del sistema académico para ver la lectura de riesgo de cada estudiante.") : bloqueVacio("Aún no hay cursos con notas", "Carga un PDF o CSV del sistema académico para ver la lectura de riesgo de cada estudiante.")}`);
     return;
   }
   const { rc, proy } = d;
-  const umbral = ctx.estado.par.umbral;
+  const par = ctx.estado.par;
+  const umbral = par.umbral;
   const lista = [...rc].sort((a, b) => a.curso.localeCompare(b.curso, "es") || String(a.grupo).localeCompare(String(b.grupo), "es"));
   let nrc = ctx.param("nrc", "");
   let curso = lista.find((c) => c.nrc === nrc);
@@ -68,20 +69,22 @@ export function montar(raiz, ctx) {
     poner($('[data-tabla="lectura"]', raiz), html`
       <table class="tabla tabla--firma">
         <caption class="visually-hidden">Estudiantes del curso con su lectura de riesgo</caption>
-        <colgroup><col class="c-nombre"><col class="c-acum"><col class="c-lectura"><col class="c-cat"><col class="c-prob"></colgroup>
+        <colgroup><col class="c-nombre"><col class="c-acum"><col class="c-lectura"><col class="c-cat"><col class="c-prob"><col class="c-inter"></colgroup>
         <thead><tr>
           ${thOrden("Estudiante", "nombre", orden, dir)}
           ${thOrden("Acumulado", "acum", orden, dir, "num")}
           <th scope="col" class="th-lectura"><span class="visually-hidden">Lectura de 0 a 100</span>${ejeLectura(umbral)}</th>
           <th scope="col">Categoría</th>
           ${thOrden("Probabilidad", "prob", orden, dir, "num")}
+          <th scope="col" class="num">Interciclo</th>
         </tr></thead>
         <tbody>${filas.map((f) => html`<tr>
-          <th scope="row" class="td-nombre"><a href="#/estudiante?id=${f.cedula}">${f.estudiante}</a><span class="sub medido">${f.cedula}</span></th>
+          <th scope="row" class="td-nombre"><a href="${enlace("estudiante", "id=" + f.cedula)}">${f.estudiante}</a><span class="sub medido">${f.cedula}</span></th>
           <td class="num medido td-acum">${f.categoria === "Sin notas" ? "sin notas" : n(f.acumulado, 1)}${f.categoria === "Sin notas" ? "" : html`<span class="sub">de ${n(f.peso_evaluado, 0)}</span>`}</td>
           <td class="td-lectura">${barraLectura(f, umbral)}</td>
           <td>${chipCategoria(f.categoria)}</td>
-          <td class="num medido td-prob">${f.categoria === "Sin notas" ? "sin dato" : prob(f.prob_aprobar)}</td></tr>`)}</tbody>
+          <td class="num medido td-prob">${f.categoria === "Sin notas" ? "sin dato" : prob(f.prob_aprobar)}</td>
+          <td class="num td-inter">${celdaInterciclo(f, par)}</td></tr>`)}</tbody>
       </table>`);
   };
   pintar();

@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rendimiento Ingeniería Ambiental</title>
-<meta name="description" content="Carga las notas del sistema académico, mira estadísticas de rendimiento y proyecta quién aprueba o pierde. Todo se procesa en tu navegador.">
-<meta name="color-scheme" content="dark">
+<title>Elegir carrera, Rendimiento académico, Ciencias Químicas</title>
+<meta name="description" content="Facultad de Ciencias Químicas, Universidad de Cuenca. Carga las notas del sistema académico, mira estadísticas de rendimiento y proyecta quién aprueba o pierde. Todo se procesa en tu navegador.">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#152B52">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500&family=Atkinson+Hyperlegible+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -18,7 +19,13 @@
 
 <header class="barra">
   <div class="barra__fila">
-    <a class="marca" href="#/panorama" aria-label="Rendimiento Ingeniería Ambiental, ir al panorama">Rendimiento Ingeniería Ambiental</a>
+    <div class="marca">
+      <img class="logo logo--barra" src="assets/logo-ciencias-quimicas.png" width="303" height="115" alt="Universidad de Cuenca, Facultad de Ciencias Químicas">
+      <div class="marca__carrera">
+        <span class="marca__nombre" id="nombre-carrera"></span>
+        <a class="marca__cambiar" href="#/inicio">Cambiar carrera</a>
+      </div>
+    </div>
     <div class="barra__ctl">
       <div class="campo-barra">
         <label for="sel-periodo">Periodo</label>

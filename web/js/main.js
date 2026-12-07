@@ -2,7 +2,9 @@
 import { $, html, poner } from "./dom.js";
 import { cargarPeriodos, guardarPref, leerPref, modo } from "./almacen.js";
 import { escenarios, parametrosPorDefecto, proyectar, resumenCursos, resumenEstudiantes, resumenGlobal } from "./proyeccion.js";
-import { bloqueError, cabecera, esqueletoVista } from "./vistas/comunes.js";
+import { bloqueError, cabecera, esqueletoVista, fijarBase } from "./vistas/comunes.js";
+import { CARRERAS, esSlug, nombreCarrera } from "./carreras.js";
+import * as inicio from "./vistas/inicio.js";
 import * as cargar from "./vistas/cargar.js";
 import * as panorama from "./vistas/panorama.js";
 import * as cursos from "./vistas/cursos.js";
@@ -10,7 +12,7 @@ import * as peligro from "./vistas/peligro.js";
 import * as estudiante from "./vistas/estudiante.js";
 import * as modelo from "./vistas/modelo.js";
 
-const NOMBRE_APP = "Rendimiento Ingeniería Ambiental";
+const NOMBRE_APP = "Rendimiento académico, Ciencias Químicas";
 const VISTAS = {
   cargar: { titulo: "Cargar", vista: cargar },
   panorama: { titulo: "Panorama", vista: panorama },
@@ -31,7 +33,9 @@ function fusionarPar(guardado) {
 }
 
 const estado = {
-  periodos: [],
+  todos: [], // todos los periodos guardados, con las notas de todas las carreras
+  periodos: [], // los mismos periodos con solo las notas de la carrera activa
+  carrera: "",
   periodoId: "",
   par: fusionarPar(leerPref("par")),
   cargando: true,
@@ -41,22 +45,43 @@ const raiz = $("#vista");
 let memo = { clave: "", valor: null };
 
 // ---------------------------------------------------------------- hash
+// Formas válidas: #/inicio, #/<carrera>, #/<carrera>/<vista>?param=valor
 function leerHash() {
   const h = location.hash.replace(/^#\/?/, "");
-  const [ruta, q = ""] = h.split("?");
-  return { ruta: VISTAS[ruta] ? ruta : "", sp: new URLSearchParams(q) };
+  const [camino, q = ""] = h.split("?");
+  const [a = "", b = ""] = camino.split("/");
+  const sp = new URLSearchParams(q);
+  if (a === "inicio") return { inicio: true, carrera: "", ruta: "", sp };
+  if (esSlug(a)) return { inicio: false, carrera: a, ruta: VISTAS[b] ? b : "", sp };
+  return { inicio: false, carrera: "", ruta: "", sp };
 }
 
-function construirHash(ruta, params) {
+function construirHash(ruta, params, carrera = estado.carrera) {
   const sp = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== "" && v !== null && v !== undefined) sp.set(k, v);
   const s = sp.toString();
-  return `#/${ruta}${s ? "?" + s : ""}`;
+  return `#/${carrera}/${ruta}${s ? "?" + s : ""}`;
 }
 
 function rutaActual() {
   const { ruta } = leerHash();
   return ruta || (estado.periodos.length ? "panorama" : "cargar");
+}
+
+// Deja en estado.periodos solo las notas de la carrera activa.
+function derivar() {
+  estado.periodos = estado.todos
+    .map((p) => ({ ...p, registros: p.registros.filter((r) => r.carrera === estado.carrera) }))
+    .filter((p) => p.registros.length);
+}
+
+function ponerCarrera(slug) {
+  estado.carrera = slug;
+  fijarBase(slug, nombreCarrera(slug));
+  guardarPref("carrera", slug);
+  derivar();
+  estado.periodoId = "";
+  elegirPeriodo();
 }
 
 // ---------------------------------------------------------------- contexto
@@ -65,6 +90,9 @@ const dlg = $("#dlg-confirmar");
 const ctx = {
   estado,
   periodo: () => estado.periodos.find((p) => p.id === estado.periodoId) ?? null,
+  periodoCompleto: (id = estado.periodoId) => estado.todos.find((p) => p.id === id) ?? null,
+  carrera: () => ({ slug: estado.carrera, nombre: nombreCarrera(estado.carrera) }),
+  href: (ruta, params = {}) => construirHash(ruta, params),
   param: (k, d = "") => leerHash().sp.get(k) ?? d,
   ir(ruta, params = {}, { replace = false } = {}) {
     const h = construirHash(ruta, { ...params, p: estado.periodoId });
@@ -83,7 +111,7 @@ const ctx = {
   datos() {
     const p = ctx.periodo();
     if (!p) return null;
-    const clave = `${p.id}|${p.guardado}|${p.registros.length}|${JSON.stringify(estado.par)}`;
+    const clave = `${estado.carrera}|${p.id}|${p.guardado}|${p.registros.length}|${JSON.stringify(estado.par)}`;
     if (memo.clave === clave) return memo.valor;
     const proy = proyectar(p.registros, estado.par);
     memo = {
@@ -99,7 +127,8 @@ const ctx = {
     if (document.activeElement !== u) u.value = par.umbral;
   },
   async recargarPeriodos(preferido) {
-    estado.periodos = await cargarPeriodos();
+    estado.todos = await cargarPeriodos();
+    derivar();
     elegirPeriodo(preferido);
     pintarCabecera();
   },
@@ -125,8 +154,13 @@ function elegirPeriodo(preferido) {
 
 // ---------------------------------------------------------------- cabecera
 function pintarCabecera() {
+  const enInicio = leerHash().inicio || !estado.carrera;
+  $(".barra").hidden = enInicio;
+  document.body.dataset.pantalla = enInicio ? "inicio" : "carrera";
+  $("#nombre-carrera").textContent = nombreCarrera(estado.carrera);
   const ruta = rutaActual();
   document.querySelectorAll(".tabs a").forEach((a) => {
+    if (estado.carrera) a.setAttribute("href", construirHash(a.dataset.ruta, { p: estado.periodoId }));
     if (a.dataset.ruta === ruta) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
   const sel = $("#sel-periodo");
@@ -146,10 +180,20 @@ function pintarCabecera() {
 
 // ---------------------------------------------------------------- render
 function render() {
+  const h = leerHash();
+  if (h.inicio || !h.carrera) {
+    pintarCabecera();
+    document.title = `Elegir carrera, ${NOMBRE_APP}`;
+    const c = document.createElement("div");
+    c.className = "vista vista--inicio";
+    raiz.replaceChildren(c);
+    inicio.montar(c, { carreras: CARRERAS, todos: estado.todos, cargando: estado.cargando, recordada: leerPref("carrera") });
+    return;
+  }
   const ruta = rutaActual();
   const def = VISTAS[ruta];
   pintarCabecera();
-  document.title = `${def.titulo}, ${NOMBRE_APP}`;
+  document.title = `${def.titulo}, ${nombreCarrera(estado.carrera)}, ${NOMBRE_APP}`;
   const cont = document.createElement("div");
   cont.className = `vista vista--${ruta}`;
   raiz.replaceChildren(cont);
@@ -167,11 +211,23 @@ function render() {
 }
 
 let rutaPrevia = "";
+// Lleva el hash a una forma válida (carrera conocida y vista conocida) y sincroniza la carrera activa.
+function normalizarHash() {
+  const h = leerHash();
+  if (h.inicio) return true;
+  if (!h.carrera) { history.replaceState(null, "", "#/inicio"); return true; }
+  if (h.carrera !== estado.carrera) ponerCarrera(h.carrera);
+  if (!h.ruta && !estado.cargando) history.replaceState(null, "", construirHash(rutaActual(), { p: estado.periodoId }));
+  return false;
+}
+
 function alCambiarHash() {
-  const { sp } = leerHash();
-  const p = sp.get("p");
-  if (p && p !== estado.periodoId && estado.periodos.some((x) => x.id === p)) { estado.periodoId = p; guardarPref("periodo", p); }
-  const ruta = rutaActual();
+  const enInicio = normalizarHash();
+  if (!enInicio) {
+    const p = leerHash().sp.get("p");
+    if (p && p !== estado.periodoId && estado.periodos.some((x) => x.id === p)) { estado.periodoId = p; guardarPref("periodo", p); }
+  }
+  const ruta = enInicio ? "inicio" : rutaActual();
   render();
   if (ruta !== rutaPrevia) { window.scrollTo(0, 0); raiz.focus({ preventScroll: true }); }
   rutaPrevia = ruta;
@@ -207,18 +263,19 @@ window.addEventListener("hashchange", alCambiarHash);
 
 // ---------------------------------------------------------------- arranque
 async function iniciar() {
+  const enInicio = normalizarHash();
   pintarCabecera();
   render();
   try {
-    estado.periodos = await cargarPeriodos();
+    estado.todos = await cargarPeriodos();
   } catch (e) {
     console.error(e);
-    estado.periodos = [];
+    estado.todos = [];
   }
   estado.cargando = false;
-  elegirPeriodo();
-  if (!leerHash().ruta) history.replaceState(null, "", construirHash(estado.periodos.length ? "panorama" : "cargar", { p: estado.periodoId }));
-  rutaPrevia = rutaActual();
+  if (estado.carrera) { derivar(); elegirPeriodo(); }
+  if (!enInicio && !leerHash().ruta) history.replaceState(null, "", construirHash(rutaActual(), { p: estado.periodoId }));
+  rutaPrevia = enInicio ? "inicio" : rutaActual();
   render();
 }
 
