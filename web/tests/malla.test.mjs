@@ -60,7 +60,12 @@ test("cupos por nivel: repitentes, promovidos y nivelación", () => {
     fila("E2", "AAAA-00001", 1, 0.5),
     fila("E3", "AAAA-00001", 1, 0.9),
   ];
-  const { filas, porNivel } = calcularCupos({ proy, registros: proy.map(({ prob_aprobar, categoria, ...x }) => x), cfg });
+  const { filas, porNivel, estudiantes: est } = calcularCupos({ proy, registros: proy.map(({ prob_aprobar, categoria, ...x }) => x), cfg });
+  // Estudiantes distintos: cada actual una vez (no una vez por materia) más los 10 de nivelación.
+  assert.equal(est.actuales, 3);
+  assert.equal(est.nivelacion, 10);
+  assert.ok(est.continuan <= 3 && est.esperados <= 13);
+  assert.ok(Math.abs(est.esperados - est.continuan - 10) < 0.11);
   const f = Object.fromEntries(filas.map((x) => [x.curso_id, x]));
   // Nivel 1: repitentes (1-p) más 10 de nivelación.
   assert.equal(f["AAAA-00001"].repitentes_esperados, 0.8); // 0,2 + 0,5 + 0,1

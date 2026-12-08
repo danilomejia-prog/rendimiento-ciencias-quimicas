@@ -94,6 +94,15 @@ export function sugerirMalla(materias) {
 // registros: todas las filas del periodo y la carrera (incluye grupos S y no calificables).
 // materiasExtra: [{ curso_id, curso }] destinos de la malla que no se dictan este ciclo.
 export function proyectarCupos(proy, registros, malla = [], opciones = opcionesCuposPorDefecto(), materiasExtra = []) {
+  return proyectarCuposDetalle(proy, registros, malla, opciones, materiasExtra).filas;
+}
+
+// Igual que proyectarCupos, y además cuántos estudiantes DISTINTOS tendría la carrera el próximo ciclo.
+// La suma de cupos por asignatura cuenta a cada estudiante una vez por materia (4 o 5 veces);
+// aquí cada estudiante actual cuenta una vez, con P(vuelve) = 1 - prod(1 - q) sobre todas sus
+// posibilidades de matrícula (repetir o seguir en cada materia). Quien aprueba todo y no tiene
+// materia siguiente en la malla (egresa) no cuenta. Los promovidos de nivelación se suman una vez.
+export function proyectarCuposDetalle(proy, registros, malla = [], opciones = opcionesCuposPorDefecto(), materiasExtra = []) {
   const op = { ...opcionesCuposPorDefecto(), ...opciones };
   const cat = catalogoMaterias(registros);
   for (const e of materiasExtra) {
@@ -144,6 +153,8 @@ export function proyectarCupos(proy, registros, malla = [], opciones = opcionesC
   const capPracticaDef = Number(op.capacidad_practica) || maxSeccion("practica") || null;
   const primerNivel = new Set(op.primer_nivel ?? []);
   const filas = [];
+  const noVuelve = new Map(); // cedula -> prod(1 - q)
+  const anotar = (ced, q) => noVuelve.set(ced, (noVuelve.get(ced) ?? 1) * (1 - q));
   for (const c of cat.values()) {
     const id = c.curso_id;
     const enMalla = niveles[id] !== undefined;
@@ -157,14 +168,14 @@ export function proyectarCupos(proy, registros, malla = [], opciones = opcionesC
       const nivelHoy = nivelEst.get(ced);
       if (m.has(id)) {
         const q = (1 - m.get(id)) * op.tasa_repitentes;
-        if (q > 0) { bern.push(q); rep += q; }
+        if (q > 0) { bern.push(q); rep += q; anotar(ced, q); }
         continue; // quien cursa X hoy no entra como promovido
       }
       const cursa = pre.filter((k) => m.has(k));
       if (!cursa.length) continue;
       if (nivelHoy !== undefined && pre.some((k) => !m.has(k) && niveles[k] !== undefined && niveles[k] > nivelHoy)) continue;
       const q = cursa.reduce((s, k) => s * m.get(k), 1) * op.tasa_promovidos;
-      if (q > 0) { bern.push(q); pro += q; }
+      if (q > 0) { bern.push(q); pro += q; anotar(ced, q); }
     }
 
     const nuevosManual = op.nuevos[id];
@@ -207,7 +218,26 @@ export function proyectarCupos(proy, registros, malla = [], opciones = opcionesC
       distribucion: dist.map((v, i) => [i + nuevos, v]).filter(([, v]) => v > 1e-4),
     });
   }
-  return filas.sort((a, b) => b.demanda_esperada - a.demanda_esperada);
+  filas.sort((a, b) => b.demanda_esperada - a.demanda_esperada);
+
+  const pVuelve = [...prob.keys()].map((ced) => 1 - (noVuelve.get(ced) ?? 1));
+  const continuan = pVuelve.reduce((a, v) => a + v, 0);
+  const distE = poissonBinomial(pVuelve);
+  const nivelacion = primerNivel.size ? Math.max(0, Math.round(Number(op.admision) || 0)) : 0;
+  const cupos = filas.reduce((a, f) => a + f.demanda_esperada, 0);
+  const total = continuan + nivelacion;
+  const estudiantes = {
+    actuales: prob.size,
+    actuales_con_notas: new Set(proy.map((f) => String(f.cedula))).size,
+    continuan: r1(continuan),
+    egresan_o_salen: r1(prob.size - continuan),
+    nivelacion,
+    esperados: r1(total),
+    min: cuantil(distE, (1 - op.nivel_confianza) / 2) + nivelacion,
+    max: cuantil(distE, 1 - (1 - op.nivel_confianza) / 2) + nivelacion,
+    materias_por_estudiante: total > 0 ? Math.round((cupos / total) * 100) / 100 : null,
+  };
+  return { filas, estudiantes };
 }
 
 // Subtotales por nivel de la malla (null = materias que no están en la malla), en orden de nivel.

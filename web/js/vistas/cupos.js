@@ -62,7 +62,7 @@ export function montar(raiz, ctx) {
 
     <section class="seccion" aria-labelledby="h-dem">
       <h2 id="h-dem">Demanda por materia</h2>
-      <p class="ayuda">Agrupada por nivel de la malla. Cupo por asignatura = posibles repitentes + estudiantes que continúan + promovidos de nivelación (solo en primer nivel).</p>
+      <p class="ayuda">Agrupada por nivel de la malla. Cupo por asignatura = posibles repitentes + estudiantes que continúan + promovidos de nivelación (solo en primer nivel). Los subtotales por nivel suman cupos, no estudiantes: quien cursa cinco materias ocupa cinco cupos.</p>
       <div class="acciones"><button class="btn" type="button" data-accion="exportar">Exportar CSV</button></div>
       <div class="tabla-marco" tabindex="0" role="region" aria-label="Demanda por materia, se desplaza horizontalmente"><div data-tabla="cupos"></div></div>
     </section>
@@ -154,14 +154,17 @@ export function montar(raiz, ctx) {
 
   function pintarCifras() {
     const r = calc.resumen;
+    const e = calc.estudiantes;
     const difT = r.paralelos_teoria - r.paralelos_teoria_actuales;
     const difP = r.paralelos_practica - r.paralelos_practica_actuales;
     const sinPre = r.sin_prerrequisito;
     const niveles = calc.porNivel.filter((g) => g.nivel !== null).length;
     poner($('[data-region="cifras"]', raiz), html`
-      ${cifra("Demanda esperada", n(r.demanda_esperada, 1), `Repitentes ${n(r.repitentes_esperados, 1)}, promovidos ${n(r.promovidos_esperados, 1)}, nuevos ${n(r.nuevos, 0)}. Hoy hay ${n(r.matriculados_actuales, 0)} matrículas.`)}
-      ${cifra("Paralelos de teoría", n(r.paralelos_teoria, 0), `Hoy ${n(r.paralelos_teoria_actuales, 0)} (${firmado(difT, 0)}).`)}
-      ${cifra("Paralelos de práctica", n(r.paralelos_practica, 0), `Hoy ${n(r.paralelos_practica_actuales, 0)} (${firmado(difP, 0)}).`)}
+      ${cifra("Estudiantes el próximo ciclo", n(e.esperados, 0), calc.conMalla
+        ? `Cada uno cuenta una vez: ${n(e.continuan, 0)} siguen de ${n(e.actuales, 0)} actuales${e.actuales > e.actuales_con_notas ? ` (${n(e.actuales_con_notas, 0)} con notas y ${n(e.actuales - e.actuales_con_notas, 0)} solo en prácticas o titulación)` : ""}, más ${n(e.nivelacion, 0)} de nivelación. ${n(e.egresan_o_salen, 0)} egresarían. Intervalo de 90 %: ${n(e.min, 0)} a ${n(e.max, 0)}.`
+        : `Sin la malla solo cuenta a quienes repetirían alguna materia, más ${n(e.nivelacion, 0)} de nivelación. Carga la malla para incluir a quienes avanzan.`)}
+      ${cifra("Cupos en asignaturas", n(r.demanda_esperada, 0), `Suma de las asignaturas: cada estudiante ocupa un cupo por materia${e.materias_por_estudiante ? `, unas ${n(e.materias_por_estudiante, 1)} en promedio` : ""}. Repitentes ${n(r.repitentes_esperados, 0)}, continúan ${n(r.promovidos_esperados, 0)}, nivelación ${n(r.nuevos, 0)}. Hoy ${n(r.matriculados_actuales, 0)}.`)}
+      ${cifra("Paralelos de teoría", n(r.paralelos_teoria, 0), `Hoy ${n(r.paralelos_teoria_actuales, 0)} (${firmado(difT, 0)}). Práctica: ${n(r.paralelos_practica, 0)}, hoy ${n(r.paralelos_practica_actuales, 0)} (${firmado(difP, 0)}).`)}
       ${cfg.malla_info
         ? cifra("Malla", "Cargada", `${n(cfg.malla_info.materias, 0)} materias, ${n(niveles, 0)} niveles`)
         : cifra("Sin prerrequisito definido", n(sinPre, 0), sinPre

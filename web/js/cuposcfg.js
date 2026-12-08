@@ -1,7 +1,7 @@
 // Configuración de Cupos (una por carrera) y el cálculo que comparten las vistas.
 // Sin DOM: se puede probar con node.
 
-import { catalogoMaterias, opcionesCuposPorDefecto, proyectarCupos, resumenCupos, resumenPorNivel } from "./cupos.js";
+import { catalogoMaterias, opcionesCuposPorDefecto, proyectarCuposDetalle, resumenCupos, resumenPorNivel } from "./cupos.js";
 
 const sinTildes = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
 const num = (v, min = 0, max = Infinity) => {
@@ -144,10 +144,10 @@ export function calcularCupos({ proy, registros, registrosTodos = registros, cfg
     admision: cfg.admision,
     niveles: cfg.niveles,
   };
-  const filas = proyectarCupos(proy, registros, mallaEfectiva(cfg), opciones, extra);
+  const { filas, estudiantes } = proyectarCuposDetalle(proy, registros, mallaEfectiva(cfg), opciones, extra);
   // Prerrequisitos por nombre aunque no se dicten este ciclo.
   for (const f of filas) f.prerrequisitos = f.prerrequisitos.map((p) => ({ curso_id: p.curso_id, curso: nombre.get(p.curso_id) ?? p.curso }));
-  return { filas, resumen: resumenCupos(filas), porNivel: resumenPorNivel(filas), materias, observada: capacidadObservada(registros), nombre };
+  return { filas, estudiantes, conMalla: cfg.malla.length > 0, resumen: resumenCupos(filas), porNivel: resumenPorNivel(filas), materias, observada: capacidadObservada(registros), nombre };
 }
 
 // ---------------------------------------------------------------- malla en CSV
